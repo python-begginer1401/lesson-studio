@@ -1,4 +1,4 @@
-> **Development snapshot — not ready for use.** The current avatar renderer depends on an external service that rejected a free test; generation is not verified. The Saudi voice has been tested locally, but the browser integration and captions are not verified end to end. Do not upload private material or share this version as a finished studio. See [RECOVERY-STATUS.md](RECOVERY-STATUS.md) for the current findings. The instructions below describe an older prototype and may no longer apply.
+> **Development snapshot — not ready for use.** The current avatar renderer depends on an external service that rejected a free test; generation is not verified. The Saudi voice preview has been tested in Chromium, but complete video generation and captions are not verified end to end. Do not upload private material or share this version as a finished studio. See [RECOVERY-STATUS.md](RECOVERY-STATUS.md) for the current findings. The instructions below describe an older prototype and may no longer apply.
 
 # Lesson Studio | استوديو الدروس
 
