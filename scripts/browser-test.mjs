@@ -1,5 +1,6 @@
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
+import { mkdir } from 'node:fs/promises';
 
 const browser = await chromium.launch({ headless: true, args: ['--no-sandbox'] });
 const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
@@ -11,6 +12,11 @@ page.on('request', request => {
 });
 try {
   await page.goto('http://127.0.0.1:5173/', { waitUntil: 'networkidle' });
+  await mkdir('browser-test-output', { recursive: true });
+  await page.screenshot({ path: 'browser-test-output/desktop-ar.png', fullPage: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({ path: 'browser-test-output/mobile-ar.png', fullPage: true });
+  await page.setViewportSize({ width: 1280, height: 900 });
   assert.equal(await page.locator('.avatar-tile').count(), 6, 'all six presenters must be available');
   assert.equal(await page.locator('#voice').inputValue(), 'namaa', 'Saudi voice should be selected by default');
   await page.locator('#text').fill('يا أهلاً وسهلاً بكم في درس اليوم.');
