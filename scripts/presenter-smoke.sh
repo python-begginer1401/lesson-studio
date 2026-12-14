@@ -47,7 +47,14 @@ YAML
 xvfb-run -a python -u -m scripts.inference --inference_config "$test_root/config.yaml" --result_dir "$test_root/results" --unet_model_path ./models/musetalkV15/unet.pth --unet_config ./models/musetalkV15/musetalk.json --whisper_dir ./models/whisper --version v15 --batch_size 1 --fps 25
 video="$test_root/results/v15/zainab-saudi.mp4"
 test -s "$video"
-ffprobe -v error -show_entries format=duration:stream=codec_name,codec_type,width,height,nb_frames -of json "$video"
+python - "$video" <<'PYVIDEO'
+import cv2,sys
+v=cv2.VideoCapture(sys.argv[1])
+count, fps = v.get(cv2.CAP_PROP_FRAME_COUNT), v.get(cv2.CAP_PROP_FPS)
+print('frames', count, 'fps', fps)
+if count < 1 or fps <= 0: raise SystemExit('Output video is invalid')
+PYVIDEO
+ffmpeg -hide_banner -i "$video" 2>&1 | head -20 || true
 mkdir -p "$workspace_root/presenter-test-output"
 cp "$video" "$workspace_root/presenter-test-output/"
 ffmpeg -hide_banner -loglevel error -y -ss 0.3 -i "$video" -frames:v 1 "$workspace_root/presenter-test-output/frame.png"
