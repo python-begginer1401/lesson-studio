@@ -1,0 +1,75 @@
+--- scripts/inference.py
++++ scripts/inference.py
+@@ -17,7 +17,10 @@
+ from musetalk.utils.blending import get_image
+ from musetalk.utils.face_parsing import FaceParsing
+ from musetalk.utils.audio_processor import AudioProcessor
+-from musetalk.utils.utils import get_file_type, get_video_fps, datagen, load_all_model
++from musetalk.utils.utils import get_file_type, get_video_fps, datagen
++from musetalk.models.vae import VAE
++from musetalk.models.unet import PositionalEncoding
++import onnxruntime as ort
+ from musetalk.utils.preprocessing import get_landmark_and_bbox, read_imgs, coord_placeholder
+ 
+ def fast_check_ffmpeg():
+@@ -47,28 +50,25 @@
+         device = torch.device("cpu")
+     print(f"Using device: {device}")
+     # Load model weights
+-    vae, unet, pe = load_all_model(
+-        unet_model_path=args.unet_model_path, 
+-        vae_type=args.vae_type,
+-        unet_config=args.unet_config,
+-        device=device
+-    )
++    vae = VAE(model_path="./models/sd-vae")
++    pe = PositionalEncoding(d_model=384)
++    unet_session = ort.InferenceSession("./models/musetalkV15/unet_int8.onnx", providers=["CPUExecutionProvider"])
+     timesteps = torch.tensor([0], device=device)
+ 
+     # Convert models to half precision if float16 is enabled
+     if args.use_float16:
+         pe = pe.half()
+         vae.vae = vae.vae.half()
+-        unet.model = unet.model.half()
++
+     
+     # Move models to specified device
+     pe = pe.to(device)
+     vae.vae = vae.vae.to(device)
+-    unet.model = unet.model.to(device)
++
+         
+     # Initialize audio processor and Whisper model
+     audio_processor = AudioProcessor(feature_extractor_path=args.whisper_dir)
+-    weight_dtype = unet.model.dtype
++    weight_dtype = torch.float32
+     whisper = WhisperModel.from_pretrained(args.whisper_dir)
+     whisper = whisper.to(device=device, dtype=weight_dtype).eval()
+     whisper.requires_grad_(False)
+@@ -204,9 +204,9 @@
+             # Execute inference
+             for i, (whisper_batch, latent_batch) in enumerate(tqdm(gen, total=total)):
+                 audio_feature_batch = pe(whisper_batch)
+-                latent_batch = latent_batch.to(dtype=unet.model.dtype)
++                latent_batch = latent_batch.to(dtype=torch.float32)
+                 
+-                pred_latents = unet.model(latent_batch, timesteps, encoder_hidden_states=audio_feature_batch).sample
++                pred_latents = torch.from_numpy(unet_session.run(None, {"sample": latent_batch.cpu().numpy(), "audio": audio_feature_batch.cpu().numpy()})[0]).to(device)
+                 recon = vae.decode_latents(pred_latents)
+                 for res_frame in recon:
+                     res_frame_list.append(res_frame)
+@@ -236,11 +236,11 @@
+             temp_vid_path = f"{temp_dir}/temp_{input_basename}_{audio_basename}.mp4"
+             cmd_img2video = f"ffmpeg -y -v warning -r {fps} -f image2 -i {result_img_save_path}/%08d.png -vcodec libx264 -vf format=yuv420p -crf 18 {temp_vid_path}"
+             print("Video generation command:", cmd_img2video)
+-            os.system(cmd_img2video)   
++            subprocess.run(cmd_img2video, shell=True, check=True)   
+             
+             cmd_combine_audio = f"ffmpeg -y -v warning -i {audio_path} -i {temp_vid_path} {output_vid_name}"
+             print("Audio combination command:", cmd_combine_audio) 
+-            os.system(cmd_combine_audio)
++            subprocess.run(cmd_combine_audio, shell=True, check=True)
+             
+             # Clean up temporary files
+             shutil.rmtree(result_img_save_path)
