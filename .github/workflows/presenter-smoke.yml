@@ -6,6 +6,7 @@ on:
       - .github/workflows/presenter-smoke.yml
       - scripts/presenter-smoke.sh
       - scripts/saudi-smoke.mjs
+      - local/yunet_preprocessing.py
 permissions:
   contents: read
 jobs:

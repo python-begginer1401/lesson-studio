@@ -11,6 +11,11 @@ git clone -q https://github.com/TMElyralab/MuseTalk.git "$test_root/upstream-sou
 git -C "$test_root/upstream-source" checkout -q c7513c27150a86d8c11222a5058940269fd06196
 cd "$test_root/port/upstream"
 cp -R "$test_root/upstream-source/musetalk/models" musetalk/models
+# Experimental CPU face detector avoids the unavailable Mac graphics context.
+cp "$workspace_root/local/yunet_preprocessing.py" musetalk/utils/preprocessing.py
+curl -fsSL --retry 3 -o "$test_root/yunet.onnx" 'https://media.githubusercontent.com/media/opencv/opencv_zoo/48b10fa505aeb51fbd127fc60a5c660040e823b7/models/face_detection_yunet/face_detection_yunet_2023mar.onnx'
+printf '%s  %s\n' '8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4' "$test_root/yunet.onnx" | sha256sum -c -
+export LESSON_YUNET_MODEL="$test_root/yunet.onnx"
 # The published port suppresses failures and assumes every input is video.
 python - <<'PY'
 from pathlib import Path
@@ -22,7 +27,7 @@ PY
 export OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 LIBGL_ALWAYS_SOFTWARE=1
 export HF_HOME="$test_root/huggingface" MPLCONFIGDIR="$test_root/matplotlib"
 # Test the graphics context and Python imports before downloading large model files.
-xvfb-run -a python -c "import scripts.inference; print('Presenter imports and graphics context: OK')"
+python -c "import scripts.inference; print('Presenter imports without graphics context: OK')"
 mkdir -p models/musetalkV15 models/sd-vae models/whisper models/face-parse-bisent
 curl -fsSL --retry 3 -o models/musetalkV15/unet.pth 'https://huggingface.co/TMElyralab/MuseTalk/resolve/b32b9e5e6dcb70f4c9206ca35d094a6e9eec5975/musetalkV15/unet.pth'
 curl -fsSL --retry 3 -o models/musetalkV15/musetalk.json 'https://huggingface.co/TMElyralab/MuseTalk/resolve/b32b9e5e6dcb70f4c9206ca35d094a6e9eec5975/musetalkV15/musetalk.json'
@@ -44,7 +49,7 @@ task_0:
   audio_path: "$test_root/saudi.wav"
   result_name: "zainab-saudi.mp4"
 YAML
-xvfb-run -a python -u -m scripts.inference --inference_config "$test_root/config.yaml" --result_dir "$test_root/results" --unet_model_path ./models/musetalkV15/unet.pth --unet_config ./models/musetalkV15/musetalk.json --whisper_dir ./models/whisper --version v15 --batch_size 1 --fps 25
+python -u -m scripts.inference --inference_config "$test_root/config.yaml" --result_dir "$test_root/results" --unet_model_path ./models/musetalkV15/unet.pth --unet_config ./models/musetalkV15/musetalk.json --whisper_dir ./models/whisper --version v15 --batch_size 1 --fps 25
 video="$test_root/results/v15/zainab-saudi.mp4"
 test -s "$video"
 python - "$video" <<'PYVIDEO'
