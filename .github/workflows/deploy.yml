@@ -23,24 +23,9 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Fetch avatar engine
-        run: |
-          git clone https://github.com/Ampixa/talkinghead.git /tmp/talkinghead
-          git -C /tmp/talkinghead checkout 887c7fc0581cd58ec68ab5f3951722befa861109
-          python3 scripts/vendor.py /tmp/talkinghead
-
-      - name: Build Arabic voice engine
-        run: |
-          git clone https://github.com/Oddadmix/nabra-tts.git /tmp/nabra-tts
-          cd /tmp/nabra-tts
-          npm ci --no-audit --no-fund
-          npm run build
-          npm pack --ignore-scripts --pack-destination "$GITHUB_WORKSPACE"
-
       - name: Install and test
         run: |
-          npm pkg set "dependencies.nabra-tts=file:./nabra-tts-0.1.0.tgz"
-          npm install --no-audit --no-fund
+          npm ci --no-audit --no-fund
           npm test
           npm run build
 

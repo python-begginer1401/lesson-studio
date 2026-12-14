@@ -1,0 +1,3 @@
+# Local inference experiments
+
+These files are development experiments, not an integrated rendering service. `narrate.mjs` reads a short Arabic text from standard input and writes a WAV using Nabra MSA. The first invocation downloads the model; Node currently downloads it again on subsequent invocations. `wav2lip-mac.patch` records changes tested against the public Rudrabha/Wav2Lip source in this workspace. Wav2Lip weights and its noncommercial license are not included. Do not expose its inference process as a network service without adding job isolation, authentication, validation, checkpointing, and safe process handling.

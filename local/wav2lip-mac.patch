@@ -1,0 +1,87 @@
+diff --git a/audio.py b/audio.py
+index 32b20c4..32ab5fa 100644
+--- a/audio.py
++++ b/audio.py
+@@ -97,7 +97,7 @@ def _linear_to_mel(spectogram):
+ 
+ def _build_mel_basis():
+     assert hp.fmax <= hp.sample_rate // 2
+-    return librosa.filters.mel(hp.sample_rate, hp.n_fft, n_mels=hp.num_mels,
++    return librosa.filters.mel(sr=hp.sample_rate, n_fft=hp.n_fft, n_mels=hp.num_mels,
+                                fmin=hp.fmin, fmax=hp.fmax)
+ 
+ def _amp_to_db(x):
+diff --git a/face_detection/detection/sfd/sfd_detector.py b/face_detection/detection/sfd/sfd_detector.py
+index 8fbce15..8b3aa21 100644
+--- a/face_detection/detection/sfd/sfd_detector.py
++++ b/face_detection/detection/sfd/sfd_detector.py
+@@ -21,7 +21,7 @@ class SFDDetector(FaceDetector):
+         if not os.path.isfile(path_to_detector):
+             model_weights = load_url(models_urls['s3fd'])
+         else:
+-            model_weights = torch.load(path_to_detector)
++            model_weights = torch.load(path_to_detector, map_location="cpu", weights_only=True)
+ 
+         self.face_detector = s3fd()
+         self.face_detector.load_state_dict(model_weights)
+diff --git a/inference.py b/inference.py
+index 9069252..982f505 100644
+--- a/inference.py
++++ b/inference.py
+@@ -53,7 +53,7 @@ parser.add_argument('--nosmooth', default=False, action='store_true',
+ args = parser.parse_args()
+ args.img_size = 96
+ 
+-if os.path.isfile(args.face) and args.face.split('.')[1] in ['jpg', 'png', 'jpeg']:
++if os.path.isfile(args.face) and os.path.splitext(args.face)[1].lower() in ['.jpg', '.png', '.jpeg']:
+ 	args.static = True
+ 
+ def get_smoothened_boxes(boxes, T):
+@@ -67,7 +67,7 @@ def get_smoothened_boxes(boxes, T):
+ 
+ def face_detect(images):
+ 	detector = face_detection.FaceAlignment(face_detection.LandmarksType._2D, 
+-											flip_input=False, device=device)
++											flip_input=False, device='cpu')
+ 
+ 	batch_size = args.face_det_batch_size
+ 	
+@@ -154,15 +154,15 @@ def datagen(frames, mels):
+ 		yield img_batch, mel_batch, frame_batch, coords_batch
+ 
+ mel_step_size = 16
+-device = 'cuda' if torch.cuda.is_available() else 'cpu'
++device = 'cuda' if torch.cuda.is_available() else ('mps' if torch.backends.mps.is_available() else 'cpu')
+ print('Using {} for inference.'.format(device))
+ 
+ def _load(checkpoint_path):
+ 	if device == 'cuda':
+-		checkpoint = torch.load(checkpoint_path)
++		checkpoint = torch.load(checkpoint_path, weights_only=True)
+ 	else:
+ 		checkpoint = torch.load(checkpoint_path,
+-								map_location=lambda storage, loc: storage)
++								map_location=lambda storage, loc: storage, weights_only=True)
+ 	return checkpoint
+ 
+ def load_model(path):
+@@ -182,7 +182,7 @@ def main():
+ 	if not os.path.isfile(args.face):
+ 		raise ValueError('--face argument must be a valid path to video/image file')
+ 
+-	elif args.face.split('.')[1] in ['jpg', 'png', 'jpeg']:
++	elif os.path.splitext(args.face)[1].lower() in ['.jpg', '.png', '.jpeg']:
+ 		full_frames = [cv2.imread(args.face)]
+ 		fps = args.fps
+ 
+@@ -239,6 +239,10 @@ def main():
+ 		mel_chunks.append(mel[:, start_idx : start_idx + mel_step_size])
+ 		i += 1
+ 
++	# Keep the video track at least as long as the input narration.
++	expected_frames = int(np.ceil(len(wav) * fps / 16000))
++	while len(mel_chunks) < expected_frames:
++		mel_chunks.append(mel_chunks[-1].copy())
+ 	print("Length of mel chunks: {}".format(len(mel_chunks)))
+ 
+ 	full_frames = full_frames[:len(mel_chunks)]

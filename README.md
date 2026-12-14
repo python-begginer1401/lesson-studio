@@ -1,3 +1,5 @@
+> **Development snapshot — not ready for use.** The current avatar renderer depends on an external service that rejected a free test; generation is not verified. The Saudi voice has been tested locally, but the browser integration and captions are not verified end to end. Do not upload private material or share this version as a finished studio. See [RECOVERY-STATUS.md](RECOVERY-STATUS.md) for the current findings. The instructions below describe an older prototype and may no longer apply.
+
 # Lesson Studio | استوديو الدروس
 
 A static, browser-rendered script-to-talking-photo studio. No Streamlit server, cloud GPU account, API keys or paid credits. **Prototype: model inference and the deployment build have not been run end-to-end in the authoring environment.**

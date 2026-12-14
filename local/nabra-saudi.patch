@@ -1,0 +1,18 @@
+diff --git a/src/engine.ts b/src/engine.ts
+index 0019d38..3a21e5d 100644
+--- a/src/engine.ts
++++ b/src/engine.ts
+@@ -65,11 +65,11 @@ export class Engine {
+     const style = this.voice.slice(row * STYLE_DIM, (row + 1) * STYLE_DIM);
+     const feeds = {
+       input_ids: new ort.Tensor('int64', BigInt64Array.from(chunk.inputIds, BigInt), [1, chunk.inputIds.length]),
+-      style: new ort.Tensor('float32', style, [1, STYLE_DIM]),
++      [this.session.inputNames.includes('ref_s') ? 'ref_s' : 'style']: new ort.Tensor('float32', style, [1, STYLE_DIM]),
+       speed: new ort.Tensor('float32', new Float32Array([speed]), [1]),
+     };
+     const out = await this.session.run(feeds);
+-    const audio = (out.waveform.data as Float32Array).slice();
++    const audio = (out[this.session.outputNames[0]].data as Float32Array).slice();
+     for (const t of Object.values(out)) t.dispose?.();
+     return audio;
+   }

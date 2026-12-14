@@ -1,0 +1,45 @@
+# Recovery status
+
+This checkout is based on public commit `5b4c5640ba5378b10ae9a8a394a49b5eaf6e14c8`. The newer `studio-local` branch was not available. It is not a restoration of that branch.
+
+The public page referenced a missing `src.js`. That file has been recovered from the repository's `src 2.js`, and the unused `nabra-tts` dependency and unrelated engine-vendoring steps have been removed. PDF import now refuses files with pages from which no text can be extracted, instead of silently omitting those pages.
+
+## Important limitations
+
+The recovered implementation is an unverified prototype. Arabic speech and avatar generation send lesson data and images to third-party public services subject to availability, privacy policies and quotas. It does not satisfy the requested self-hosted, private, unrestricted rendering architecture. Generation, voice quality, model licensing, long-form rendering, resilience, accessibility, mobile operation and production deployment have not been verified. Do not use private lesson content with this prototype or treat it as production ready. The original README describes a different implementation and is retained for historical context.
+
+The next necessary engineering milestone is a real locally hosted inference worker, with verified model weights and licensing, durable jobs, segment checkpoints, and end-to-end tests on the target Mac. Do not publish this prototype as the completed product.
+
+## Local speech experiment
+
+Nabra MSA 7M was exercised locally on this Mac through its Node/WASM runtime. A 5.20-second Arabic sample was generated with both FP32 and FP16 models; FP32 generation took about 0.64 seconds after model loading. This measures speech synthesis only. The sample was not a rendered avatar video, and pronunciation has not been independently assessed. The browser integration builds but has not been tested in a browser. Nabra's code and model are Apache-2.0, while its embedded eSpeak NG is GPL-3.0-or-later; assess distribution obligations before release.
+
+## Avatar engine experiments
+
+MuseTalk's Apple Silicon port was investigated but not verified: it specifies macOS 14 or newer, whereas this environment reports macOS 13.0.1. Its 3.4 GB model download remains incomplete. A separate Wav2Lip test setup is also incomplete. Wav2Lip has a noncommercial restriction, and neither candidate has been integrated into a verified product.
+
+## Local avatar proof of concept
+
+A real 2.35-second sample was produced using the provided Zainab image, the local Nabra MSA speech output, and Wav2Lip GAN on CPU. The MP4 contains H.264 video at 25 fps and AAC audio. The first output had 56 frames (2.24 seconds) for 2.35 seconds of narration. The test renderer was modified to extend the final audio feature, and the repeated output contains 59 frames (2.36 seconds). The model changed the mouth region; the source photo otherwise remained static, including head, eyes and hands. There is visible softness in the face. Lip-sync quality and pronunciation have not been independently assessed. This is a standalone experiment, not an integrated application, and Wav2Lip's noncommercial restrictions remain. The downloaded model files' SHA-256 digests matched their published download metadata. PyTorch reported MPS unavailable in this execution environment; CPU was used. Long-form rendering, other presenters, captions, recovery, and deployment remain unverified.
+
+A subsequent test rendered the same 2.35-second MSA speech for all six built-in images. Each output had 59 frames at 25 fps, and one frame from each file decoded successfully and retained the intended presenter image. This verifies short local inference for each image only. It does not verify the website, longer lessons, animation of the eyes or body, pronunciation, synchronization by human review, or production deployment.
+
+## Saudi voice update
+
+The Nabra Saudi 7M ONNX model was run locally through an adapted Nabra JavaScript runtime. A Saudi Arabic phrase produced 3.6 seconds of 24 kHz speech with finite audio samples. This verified generation in Node, not pronunciation or quality by listening. The development interface now selects this voice by default and can request it locally in the browser after downloading model files. The browser integration has not been independently exercised. The online site has not been updated, and its video generation remains unverified.
+
+The local checkout continues to use a third-party service for avatar generation; it is not the private, self-hosted implementation requested. Do not deploy it as a completed product. The third-party Saudi ONNX export is Apache-2.0; the voice runtime includes eSpeak NG under GPL-3.0-or-later.
+
+## Arabic caption rendering test
+
+A short local test burned an SRT cue into a previously generated test video with FFmpeg/libass. A decoded frame showed connected Arabic letters in right-to-left order; the cue was placed below the presenter's face. This does not verify caption alignment for longer scripts or integration into the website. `local/burn_captions.py` records the tested approach and writes the output atomically.
+
+## Existing cloud service test
+
+A test using a publicly available presenter image and a synthetic sample was submitted to the existing LongCat service. The queue accepted the request, but generation failed because its configured GPU duration required a paid Hugging Face upgrade. The existing website therefore cannot be considered a verified free-generation solution.
+
+## Presenter and publishing check
+
+The existing public LongCat GPU service rejected an anonymous test because the configured GPU duration requires a paid upgrade. MuseTalk's Apple Silicon port was investigated as an alternative. Its published checkout omitted model source files, which were restored from the upstream MuseTalk repository for the experiment. Import then failed when MediaPipe could not create the graphics context in this environment. `sw_vers` reports macOS 13.0.1 here, while that port lists macOS 14 or newer; PyTorch reported MPS unavailable. The 3.4 GB model download was stopped and the incomplete file removed to avoid using the Mac's limited free disk space. No MuseTalk video was generated or evaluated.
+
+The current GitHub Pages URL still serves the older application. No update has been published, no remote worker is running, and no end-to-end generation test has passed. A GitHub integration was suggested but was not confirmed connected.
