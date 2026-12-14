@@ -1,4 +1,3 @@
-/opt/homebrew/Library/Homebrew/cmd/shellenv.sh: line 18: /bin/ps: Operation not permitted
 # Recovery status
 
 This checkout is based on public commit `5b4c5640ba5378b10ae9a8a394a49b5eaf6e14c8`. The newer `studio-local` branch was not available. It is not a restoration of that branch.
