@@ -1,0 +1,27 @@
+name: Verify experimental local-rendering interface
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/lesson-studio-local-integration]
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --no-audit --no-fund
+      - run: npm test && npm run build
+      - name: Create synthetic video fixture
+        run: ffmpeg -hide_banner -loglevel error -y -loop 1 -i public/avatars/zainab.jpg -f lavfi -i 'sine=frequency=440:sample_rate=48000' -t 4 -vf 'scale=640:360,format=yuv420p' -c:v libx264 -c:a aac /tmp/lesson-synthetic-fixture.mp4
+      - name: Verify browser assembly using mock renderer
+        run: |
+          npm run dev -- --host 127.0.0.1 > /tmp/lesson-web.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 30); do curl -fsS http://127.0.0.1:5173/ >/dev/null && break; sleep 1; done
+          node scripts/integration-browser-test.mjs
