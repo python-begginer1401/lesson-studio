@@ -6,9 +6,11 @@ const browser = await chromium.launch({headless:true, channel:'chrome', args:['-
 const page = await browser.newPage({viewport:{width:1280,height:900}});
 const errors=[]; let requests=0;
 page.on('pageerror', error=>errors.push(error.message));
+await page.route('**/api/models/saudi/*', async route=>{const name=new URL(route.request().url()).pathname.split('/').pop();assert.ok(['model.onnx','voices.bin'].includes(name));await route.fulfill({status:200,contentType:'application/octet-stream',body:await readFile('/tmp/lesson-saudi-'+name)});});
 await page.route('**/api/render', async route=>{
   const data=route.request().postDataJSON();
   assert.ok(data.image_base64?.length>100 && data.audio_base64?.length>100, 'renderer must receive image and narration');
+  assert.ok(data.caption?.includes('درس اليوم'), 'renderer must receive the caption');
   requests++;
   await route.fulfill({status:200,contentType:'video/mp4',body:await readFile('/tmp/lesson-synthetic-fixture.mp4')});
 });
@@ -29,5 +31,5 @@ try {
   const subtitles=await page.locator('#srt').evaluate(async a=>await (await fetch(a.href)).text());
   assert.ok(subtitles.includes('درس اليوم'),'SRT should contain the lesson text');
   assert.deepEqual(errors,[]);
-  console.log('PASS: browser narration, mock scene response, captioning, MP4 and SRT assembly.');
+  console.log('PASS: browser narration, mock scene response, caption request, MP4 and SRT assembly.');
 } finally {await browser.close();}

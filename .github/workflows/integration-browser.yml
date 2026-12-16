@@ -22,6 +22,11 @@ jobs:
           mkdir -p /tmp/lesson-bin
           ln -s "$(python -c 'import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())')" /tmp/lesson-bin/ffmpeg
           echo /tmp/lesson-bin >> "$GITHUB_PATH"
+      - name: Download pinned voice model for browser test
+        run: |
+          base=https://huggingface.co/Aziiizco/nabra-saudi-7m-sherpa-onnx/resolve/560f90822b83124c8f4d21e690256ef8117206ff
+          curl -fsSL --retry 3 "$base/model.onnx" -o /tmp/lesson-saudi-model.onnx
+          curl -fsSL --retry 3 "$base/voices.bin" -o /tmp/lesson-saudi-voices.bin
       - name: Create synthetic video fixture
         run: ffmpeg -hide_banner -loglevel error -y -loop 1 -i public/avatars/zainab.jpg -f lavfi -i 'sine=frequency=440:sample_rate=48000' -t 4 -vf 'scale=640:360,format=yuv420p' -c:v libx264 -c:a aac /tmp/lesson-synthetic-fixture.mp4
       - name: Verify browser assembly using mock renderer
