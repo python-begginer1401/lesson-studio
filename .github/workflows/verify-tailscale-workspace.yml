@@ -1,0 +1,37 @@
+name: Build isolated Tailscale setup experiment
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/tailscale-workspace-test]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.4'
+          cache: false
+      - name: Obtain pinned official source
+        run: |
+          git clone --quiet --depth 1 --branch v1.106.5 https://github.com/tailscale/tailscale.git source
+          test "$(git -C source rev-parse HEAD)" = 9427c4b5d01e9f0374794cfa58dd3afd987f617a
+      - name: Build macOS ARM64 CLI and userspace daemon
+        working-directory: source
+        env:
+          GOOS: darwin
+          GOARCH: arm64
+          CGO_ENABLED: '0'
+        run: |
+          mkdir -p ../artifact
+          go build -trimpath -o ../artifact/tailscale ./cmd/tailscale
+          go build -trimpath -o ../artifact/tailscaled ./cmd/tailscaled
+          cd ../artifact
+          sha256sum tailscale tailscaled > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tailscale-macos-workspace-test
+          path: artifact/
+          retention-days: 1
