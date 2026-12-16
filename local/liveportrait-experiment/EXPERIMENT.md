@@ -9,3 +9,11 @@ The result had 30 frames, 12 fps, was 2.5 seconds long, and had no audio. The 30
 The upstream LivePortrait default face-analysis pipeline uses InsightFace buffalo_l weights; InsightFace's project states that its provided model weights are limited to non-commercial research. This test instead uses YuNet for source face detection, but all remaining model and driving-video licensing still needs review. The workflow stores test output as a one-day GitHub Actions artifact; Actions is not the production rendering service.
 
 The adapted detector returned exactly one face in all six built-in presenter photos in a local detection-only check. It does not guarantee stable 203-point landmarks or acceptable animation for all six.
+
+## Eyes-only follow-up
+
+Run `49843979254` used `--animation-region eyes --driving-multiplier 0.3`, the same Zainab source, and the first second of the same upstream example driver. It output 12 silent frames at 12 fps; the animation step took 61 seconds on the CI CPU. Inspection of all 12 frames showed subtle eye-gaze motion and an essentially stable mouth, without the previous test's growing smile. There was no complete blink or head/body movement in this one-second sample. This does not verify longer-term naturalness, speech synchronization, use with MuseTalk, captions, or a production website. The example driver's subject rights and distribution terms remain unverified. The workflow's current contents reproduce this shorter follow-up; the earlier test is captured in commit `96a6d56b5524ff272f6330101307774389c5ce57`.
+
+LivePortrait's pinned source provides eyes-only and pose-only modes, but not a built-in combined eyes-and-pose mode. A combined mode would require code changes and fresh visual and lip-sync tests. Lowering the motion multiplier can also reduce blink visibility.
+
+The suggested Pexels footage is publicly labeled free and Pexels generally permits modification and commercial use. Pexels also states that additional rights may apply to identifiable people and that it does not guarantee necessary consents; its terms do not expressly resolve use as a motion driver for an AI-generated presenter. The performer permission and exact intended use remain unverified. See https://www.pexels.com/video/headshot-of-woman-looking-at-camera-9770326/ and https://www.pexels.com/terms-of-service/.
