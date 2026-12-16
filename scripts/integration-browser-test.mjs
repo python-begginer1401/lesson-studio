@@ -1,0 +1,33 @@
+// Tests browser wiring with a deliberately synthetic backend response, not presenter quality.
+import { chromium } from 'playwright';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+const browser = await chromium.launch({headless:true, channel:'chrome', args:['--no-sandbox']});
+const page = await browser.newPage({viewport:{width:1280,height:900}});
+const errors=[]; let requests=0;
+page.on('pageerror', error=>errors.push(error.message));
+await page.route('**/api/render', async route=>{
+  const data=route.request().postDataJSON();
+  assert.ok(data.image_base64?.length>100 && data.audio_base64?.length>100, 'renderer must receive image and narration');
+  requests++;
+  await route.fulfill({status:200,contentType:'video/mp4',body:await readFile('/tmp/lesson-synthetic-fixture.mp4')});
+});
+try {
+  await page.goto('http://127.0.0.1:5173/', {waitUntil:'networkidle'});
+  assert.equal(await page.locator('.avatar-tile').count(),6);
+  assert.equal(await page.locator('#voice').inputValue(),'namaa');
+  await page.locator('#text').fill('أهلاً بكم في درس اليوم.');
+  await page.locator('#setup summary').click();
+  await page.locator('#permission').check();
+  await page.locator('#test').click();
+  await page.waitForFunction(()=>!document.querySelector('#results').hidden || !document.querySelector('#error').hidden,{timeout:240000});
+  const error=await page.locator('#error').innerText();
+  assert.equal(await page.locator('#error').isHidden(),true,`render flow failed: ${error}`);
+  assert.ok(requests>0,'frontend should request a rendered scene');
+  assert.ok((await page.locator('#download').getAttribute('href')).startsWith('blob:'),'must offer an MP4 download');
+  assert.ok((await page.locator('#srt').getAttribute('href')).startsWith('blob:'),'must offer an SRT download');
+  const subtitles=await page.locator('#srt').evaluate(async a=>await (await fetch(a.href)).text());
+  assert.ok(subtitles.includes('درس اليوم'),'SRT should contain the lesson text');
+  assert.deepEqual(errors,[]);
+  console.log('PASS: browser narration, mock scene response, captioning, MP4 and SRT assembly.');
+} finally {await browser.close();}
