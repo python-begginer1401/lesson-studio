@@ -18,7 +18,7 @@ jobs:
       - name: Install CPU test dependencies
         run: |
           pip install --no-cache-dir torch==2.3.0 torchvision==0.18.0 --index-url https://download.pytorch.org/whl/cpu
-          pip install --no-cache-dir numpy==1.26.4 pyyaml==6.0.1 opencv-python-headless==4.10.0.84 scipy==1.13.1 imageio==2.34.2 lmdb==1.4.1 tqdm==4.66.4 rich==13.7.1 ffmpeg-python==0.2.0 onnxruntime==1.18.0 scikit-image==0.24.0 albumentations==1.4.10 matplotlib==3.9.0 imageio-ffmpeg==0.5.1 tyro==0.8.5 pykalman==0.9.7 pillow transformers==4.38.0 'huggingface_hub<1.0' requests
+          pip install --no-cache-dir numpy==1.26.4 pyyaml==6.0.1 opencv-python-headless==4.10.0.84 scipy==1.13.1 imageio==2.34.2 lmdb==1.4.1 tqdm==4.66.4 rich==13.7.1 ffmpeg-python==0.2.0 onnx==1.16.1 onnxruntime==1.18.0 scikit-image==0.24.0 albumentations==1.4.10 matplotlib==3.9.0 imageio-ffmpeg==0.5.1 tyro==0.8.5 pykalman==0.9.7 pillow transformers==4.38.0 'huggingface_hub<1.0' requests
       - name: Prepare video tool
         run: |
           mkdir -p "$RUNNER_TEMP/ffmpeg-bin"
@@ -33,13 +33,19 @@ jobs:
           git checkout -q 9b294b3d0536135442ea73cb01e6cb3ca7029dd3
           python - <<'PY'
           from huggingface_hub import snapshot_download
-          snapshot_download(repo_id='KlingTeam/LivePortrait', revision='6d116d1', local_dir='pretrained_weights', allow_patterns=['liveportrait/base_models/*','liveportrait/retargeting_models/*','liveportrait/landmark.onnx','insightface/models/buffalo_l/*'])
+          snapshot_download(repo_id='KlingTeam/LivePortrait', revision='6d116d1', local_dir='pretrained_weights', allow_patterns=['liveportrait/base_models/*','liveportrait/retargeting_models/*','liveportrait/landmark.onnx'])
           PY
+          cp "$GITHUB_WORKSPACE/local/liveportrait-experiment/yunet_analysis.py" src/utils/yunet_analysis.py
+          python "$GITHUB_WORKSPACE/local/liveportrait-experiment/patch_yunet.py"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/yunet.onnx" 'https://media.githubusercontent.com/media/opencv/opencv_zoo/48b10fa505aeb51fbd127fc60a5c660040e823b7/models/face_detection_yunet/face_detection_yunet_2023mar.onnx'
+          echo '8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4  '"$RUNNER_TEMP/yunet.onnx" | sha256sum -c -
+          find pretrained_weights -type f -printf '%s %p\n'
           ffmpeg -hide_banner -loglevel error -y -i assets/examples/driving/d0.mp4 -t 2.5 -vf fps=12 "$RUNNER_TEMP/driver.mp4"
       - name: Generate sample for review
         env:
           OMP_NUM_THREADS: '4'
           MKL_NUM_THREADS: '4'
+          LESSON_YUNET_MODEL: ${{ runner.temp }}/yunet.onnx
         run: |
           cd "$RUNNER_TEMP/liveportrait"
           python -u inference.py -s "$GITHUB_WORKSPACE/public/avatars/zainab.jpg" -d "$RUNNER_TEMP/driver.mp4" -o "$RUNNER_TEMP/portrait-out" --flag-force-cpu --no-flag-use-half-precision --driving-multiplier 0.5
