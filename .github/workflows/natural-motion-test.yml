@@ -19,6 +19,11 @@ jobs:
         run: |
           pip install --no-cache-dir torch==2.3.0 torchvision==0.18.0 --index-url https://download.pytorch.org/whl/cpu
           pip install --no-cache-dir numpy==1.26.4 pyyaml==6.0.1 opencv-python-headless==4.10.0.84 scipy==1.13.1 imageio==2.34.2 lmdb==1.4.1 tqdm==4.66.4 rich==13.7.1 ffmpeg-python==0.2.0 onnxruntime==1.18.0 scikit-image==0.24.0 albumentations==1.4.10 matplotlib==3.9.0 imageio-ffmpeg==0.5.1 tyro==0.8.5 pykalman==0.9.7 pillow transformers==4.38.0 'huggingface_hub<1.0' requests
+      - name: Prepare video tool
+        run: |
+          mkdir -p "$RUNNER_TEMP/ffmpeg-bin"
+          ln -s "$(python -c 'import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())')" "$RUNNER_TEMP/ffmpeg-bin/ffmpeg"
+          echo "$RUNNER_TEMP/ffmpeg-bin" >> "$GITHUB_PATH"
       - name: Prepare bounded test and weights
         env:
           HF_HUB_DISABLE_XET: '1'
