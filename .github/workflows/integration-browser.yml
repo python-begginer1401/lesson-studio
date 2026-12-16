@@ -16,6 +16,12 @@ jobs:
           node-version: '22'
       - run: npm ci --no-audit --no-fund
       - run: npm test && npm run build
+      - name: Prepare video tool for the test
+        run: |
+          python -m pip install imageio-ffmpeg
+          mkdir -p /tmp/lesson-bin
+          ln -s "$(python -c 'import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())')" /tmp/lesson-bin/ffmpeg
+          echo /tmp/lesson-bin >> "$GITHUB_PATH"
       - name: Create synthetic video fixture
         run: ffmpeg -hide_banner -loglevel error -y -loop 1 -i public/avatars/zainab.jpg -f lavfi -i 'sine=frequency=440:sample_rate=48000' -t 4 -vf 'scale=640:360,format=yuv420p' -c:v libx264 -c:a aac /tmp/lesson-synthetic-fixture.mp4
       - name: Verify browser assembly using mock renderer
