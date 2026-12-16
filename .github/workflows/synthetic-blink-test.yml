@@ -1,0 +1,83 @@
+name: Synthetic blink experiment (development only)
+on:
+  push:
+    branches: [codex/synthetic-blink-experiment]
+    paths: [.github/workflows/synthetic-blink-test.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  synthetic-blink-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+      - name: Install CPU test dependencies
+        run: |
+          pip install --no-cache-dir torch==2.3.0 torchvision==0.18.0 --index-url https://download.pytorch.org/whl/cpu
+          pip install --no-cache-dir numpy==1.26.4 pyyaml==6.0.1 opencv-python-headless==4.10.0.84 scipy==1.13.1 imageio==2.34.2 lmdb==1.4.1 tqdm==4.66.4 rich==13.7.1 ffmpeg-python==0.2.0 onnx==1.16.1 onnxruntime==1.18.0 scikit-image==0.24.0 albumentations==1.4.10 matplotlib==3.9.0 imageio-ffmpeg==0.5.1 tyro==0.8.5 pykalman==0.9.7 pillow transformers==4.38.0 'huggingface_hub<1.0' requests
+      - name: Prepare video tool
+        run: |
+          mkdir -p "$RUNNER_TEMP/ffmpeg-bin"
+          ln -s "$(python -c 'import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())')" "$RUNNER_TEMP/ffmpeg-bin/ffmpeg"
+          echo "$RUNNER_TEMP/ffmpeg-bin" >> "$GITHUB_PATH"
+      - name: Prepare bounded test and weights
+        env:
+          HF_HUB_DISABLE_XET: '1'
+        run: |
+          git clone -q https://github.com/KlingAIResearch/LivePortrait.git "$RUNNER_TEMP/liveportrait"
+          cd "$RUNNER_TEMP/liveportrait"
+          git checkout -q 9b294b3d0536135442ea73cb01e6cb3ca7029dd3
+          python - <<'PY'
+          from huggingface_hub import snapshot_download
+          snapshot_download(repo_id='KlingTeam/LivePortrait', revision='6d116d1', local_dir='pretrained_weights', allow_patterns=['liveportrait/base_models/*','liveportrait/retargeting_models/*','liveportrait/landmark.onnx'])
+          PY
+          cp "$GITHUB_WORKSPACE/local/liveportrait-experiment/yunet_analysis.py" src/utils/yunet_analysis.py
+          python "$GITHUB_WORKSPACE/local/liveportrait-experiment/patch_yunet.py"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/yunet.onnx" 'https://media.githubusercontent.com/media/opencv/opencv_zoo/48b10fa505aeb51fbd127fc60a5c660040e823b7/models/face_detection_yunet/face_detection_yunet_2023mar.onnx'
+          echo '8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4  '"$RUNNER_TEMP/yunet.onnx" | sha256sum -c -
+          find pretrained_weights -type f -printf '%s %p\n'
+          cp "$GITHUB_WORKSPACE/public/avatars/zainab.jpg" "$RUNNER_TEMP/self.jpg"
+      - name: Generate sample for review
+        env:
+          OMP_NUM_THREADS: '4'
+          MKL_NUM_THREADS: '4'
+          LESSON_YUNET_MODEL: ${{ runner.temp }}/yunet.onnx
+        run: |
+          cd "$RUNNER_TEMP/liveportrait"
+          # The driver is generated solely from this presenter image; no other person's footage is used.
+          python -u inference.py -s "$RUNNER_TEMP/self.jpg" -d "$RUNNER_TEMP/self.jpg" -o "$RUNNER_TEMP/self-out" --flag-force-cpu --no-flag-use-half-precision --animation-region eyes
+          python - <<'PYCODE'
+          import copy, os, pickle
+          from pathlib import Path
+          import numpy as np
+          root = Path(os.environ['RUNNER_TEMP'])
+          source = root / 'self.pkl'
+          template = pickle.loads(source.read_bytes())
+          assert template['n_frames'] == 1
+          motion = copy.deepcopy(template['motion'][0])
+          eye = np.asarray(template['c_eyes_lst'][0], dtype=np.float32)
+          lip = np.asarray(template['c_lip_lst'][0], dtype=np.float32)
+          assert eye.shape == (1, 2) and np.isfinite(eye).all()
+          baseline = float(eye[0, 0])
+          print('source eye openness ratio', baseline)
+          assert 0.08 < baseline < 0.7
+          # One brief controlled blink, held open before and after, at 12 fps.
+          factors = [1, 1, 1, .8, .45, .12, .04, .16, .5, .82, 1, 1, 1, 1, 1, 1]
+          output = {'n_frames': len(factors), 'output_fps': 12,
+                    'motion': [copy.deepcopy(motion) for _ in factors],
+                    'c_eyes_lst': [eye * f for f in factors],
+                    'c_lip_lst': [lip.copy() for _ in factors]}
+          (root / 'synthetic-blink.pkl').write_bytes(pickle.dumps(output))
+          PYCODE
+          python -u inference.py -s "$RUNNER_TEMP/self.jpg" -d "$RUNNER_TEMP/synthetic-blink.pkl" -o "$RUNNER_TEMP/portrait-out" --flag-force-cpu --no-flag-use-half-precision --animation-region eyes --flag-eye-retargeting
+          find "$RUNNER_TEMP/portrait-out" -maxdepth 1 -type f -name '*.mp4' -print
+          test -n "$(find "$RUNNER_TEMP/portrait-out" -maxdepth 1 -type f -name '*.mp4' -print -quit)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: synthetic-blink-quality-test
+          path: ${{ runner.temp }}/portrait-out/*.mp4
+          retention-days: 1
