@@ -10,7 +10,7 @@ The server expects these paths relative to its parent `work` directory:
 - `musetalk-mac/bin/ffmpeg` pointing to an FFmpeg binary with libx264 and AAC.
 - `musetalk-mac/upstream/` with MuseTalk model code restored from upstream, local model files, and `scripts/inference_onnx_test.py` from this directory.
 - The original preprocessing adapter in this directory copied into `musetalk-mac/upstream/musetalk/utils/preprocessing.py` (for this experiment only).
-- `models/face_detection_yunet_2023mar.onnx` in this folder, or set `LESSON_YUNET_MODEL` to another copy. SHA-256 `8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4`.
+- `models/face_detection_yunet_2023mar.onnx` in this folder (run `python3 install_yunet.py` from this folder to download and verify it), or set `LESSON_YUNET_MODEL` to another copy. SHA-256 `8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4`.
 - `models/musetalkV15/unet_int8.onnx`: NextGenOmni's quantized MuseTalk 1.5 UNet (SHA-256 `02de46ed47a2863c77030af12ee874b139fab09e8a669380f601dc58122f37e6`) plus original VAE, Whisper tiny and face-parser files listed in `server.py`. The adapter uses these alongside the original MuseTalk inference code. Model availability, integrity and license obligations need a proper installer for deployment.
 - `saudi-model/model.onnx` and `saudi-model/voices.bin`, served locally to the browser for Saudi speech generation.
 - An integrated frontend build, supplied with `--dist`.

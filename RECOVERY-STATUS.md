@@ -6,13 +6,13 @@ The public page referenced a missing `src.js`. That file has been recovered from
 
 ## Important limitations
 
-The recovered implementation is an unverified prototype. Arabic speech and avatar generation send lesson data and images to third-party public services subject to availability, privacy policies and quotas. It does not satisfy the requested self-hosted, private, unrestricted rendering architecture. Generation, voice quality, model licensing, long-form rendering, resilience, accessibility, mobile operation and production deployment have not been verified. Do not use private lesson content with this prototype or treat it as production ready. The original README describes a different implementation and is retained for historical context.
+The original recovered implementation was an unverified prototype that sent lesson data and images to third-party services. The separate local integration experiment described below replaces that route for Saudi speech and avatar generation, but remains unverified for production. It does not satisfy the requested self-hosted, private, unrestricted rendering architecture. Complete generation workflows, voice quality, model licensing, long-form rendering, resilience, accessibility, mobile operation and production deployment have not been verified. Do not use private lesson content with this prototype or treat it as production ready. The original README describes a different implementation and is retained for historical context.
 
 The next necessary engineering milestone is a real locally hosted inference worker, with verified model weights and licensing, durable jobs, segment checkpoints, and end-to-end tests on the target Mac. Do not publish this prototype as the completed product.
 
 ## Local speech experiment
 
-Nabra MSA 7M was exercised locally on this Mac through its Node/WASM runtime. A 5.20-second Arabic sample was generated with both FP32 and FP16 models; FP32 generation took about 0.64 seconds after model loading. This measures speech synthesis only. The sample was not a rendered avatar video, and pronunciation has not been independently assessed. The browser integration builds but has not been tested in a browser. Nabra's code and model are Apache-2.0, while its embedded eSpeak NG is GPL-3.0-or-later; assess distribution obligations before release.
+Nabra MSA 7M was exercised locally on this Mac through its Node/WASM runtime. A 5.20-second Arabic sample was generated with both FP32 and FP16 models; FP32 generation took about 0.64 seconds after model loading. This measures speech synthesis only. The sample was not a rendered avatar video, and pronunciation has not been independently assessed. At that earlier point the browser integration built but had not been tested in a browser; subsequent browser tests are recorded below. Nabra's code and model are Apache-2.0, while its embedded eSpeak NG is GPL-3.0-or-later; assess distribution obligations before release.
 
 ## Avatar engine experiments
 
@@ -26,9 +26,9 @@ A subsequent test rendered the same 2.35-second MSA speech for all six built-in 
 
 ## Saudi voice update
 
-The Nabra Saudi 7M ONNX model was run locally through an adapted Nabra JavaScript runtime. A Saudi Arabic phrase produced 3.6 seconds of 24 kHz speech with finite audio samples. This verified generation in Node, not pronunciation or quality by listening. The development interface now selects this voice by default and can request it locally in the browser after downloading model files. The browser integration has not been independently exercised. The online site has not been updated, and its video generation remains unverified.
+The Nabra Saudi 7M ONNX model was run locally through an adapted Nabra JavaScript runtime. A Saudi Arabic phrase produced 3.6 seconds of 24 kHz speech with finite audio samples. This verified generation in Node, not pronunciation or quality by listening. The development interface now selects this voice by default and can request it locally in the browser after downloading model files. At that earlier point the browser integration had not yet been exercised. Later browser and local rendering tests are recorded below. The public website has not been updated.
 
-The local checkout continues to use a third-party service for avatar generation; it is not the private, self-hosted implementation requested. Do not deploy it as a completed product. The third-party Saudi ONNX export is Apache-2.0; the voice runtime includes eSpeak NG under GPL-3.0-or-later.
+At the time of this voice update, the checkout still used a third-party service for avatar generation; subsequent experiments added a local renderer, but do not yet provide a complete secure public site. Do not deploy it as a completed product. The third-party Saudi ONNX export is Apache-2.0; the voice runtime includes eSpeak NG under GPL-3.0-or-later.
 
 ## Arabic caption rendering test
 
@@ -40,7 +40,7 @@ A test using a publicly available presenter image and a synthetic sample was sub
 
 ## Presenter and publishing check
 
-The existing public LongCat GPU service rejected an anonymous test because the configured GPU duration requires a paid upgrade. MuseTalk's Apple Silicon port was investigated as an alternative. Its published checkout omitted model source files, which were restored from the upstream MuseTalk repository for the experiment. Import then failed when MediaPipe could not create the graphics context in this environment. `sw_vers` reports macOS 13.0.1 here, while that port lists macOS 14 or newer; PyTorch reported MPS unavailable. The 3.4 GB model download was stopped and the incomplete file removed to avoid using the Mac's limited free disk space. No MuseTalk video was generated or evaluated.
+The existing public LongCat GPU service rejected an anonymous test because the configured GPU duration requires a paid upgrade. MuseTalk's Apple Silicon port was investigated as an alternative. Its published checkout omitted model source files, which were restored from the upstream MuseTalk repository for the experiment. Import then failed when MediaPipe could not create the graphics context in this environment. `sw_vers` reports macOS 13.0.1 here, while that port lists macOS 14 or newer; PyTorch reported MPS unavailable. The 3.4 GB model download was stopped and the incomplete file removed to avoid using the Mac's limited free disk space. At that earlier point, no MuseTalk video had been generated or evaluated; later experiments are recorded below.
 
 The current GitHub Pages URL still serves the older application. No update has been published, no remote worker is running, and no end-to-end generation test has passed. The GitHub integration is connected; the recovery work is saved on the codex/lesson-studio-recovery branch.
 
@@ -69,3 +69,5 @@ A follow-up experiment combined the access guard, actual frontend, local Saudi v
 A same-permissions local benchmark rendered a 0.68-second clip in 51.670 seconds on CPU and 26.385 seconds using MPS for the VAE and Whisper (ONNX UNet remained on CPU). One frame and the output streams were checked. This is a single short sample, still far slower than real time; the acceleration experiment is not integrated into the website and is not a long-form or quality validation.
 
 A separate eyes-only LivePortrait experiment generated one second with subtle eye movement and a stable mouth, but no full blink or head movement. It did not include speech and used a demonstration driving video whose rights for this use have not been established. It is not a production presenter. See the separate codex/presenter-motion-experiment branch for findings.
+
+A first real two-scene browser test rendered both scenes but failed while joining them because AAC packets began before zero. The joiner was changed to account for the earliest and latest actual packet times across video and audio. A packet-level regression joined the previously generated real short clip twice and FFmpeg decoded the 1.34-second result. A new full two-scene browser test is still required before treating multi-scene creation as verified.
