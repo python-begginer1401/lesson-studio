@@ -23,3 +23,10 @@ jobs:
       - name: Check availability of the pinned voice model
         run: |
           python fetch_voice.py /tmp/jata
+      - name: Run independent female speaker inference checks
+        env:
+          JATA_MODEL_DIR: /tmp/jata
+          TINY_MODEL_DIR: /tmp/tiny
+        run: |
+          pip install numpy==1.26.4 onnxruntime==1.20.1
+          python tiny_voice.py --install --smoke-test /tmp/samples

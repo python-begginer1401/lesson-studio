@@ -1,0 +1,15 @@
+.env
+*.db*
+*.sqlite*
+*.onnx
+*.wav
+*.mp4
+*.pt
+*.bin
+.venv/
+__pycache__/
+data/
+state/
+models/
+samples/
+evidence/
