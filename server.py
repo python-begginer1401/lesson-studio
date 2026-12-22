@@ -22,9 +22,12 @@ import wave
 import jobs
 from jobs import Fault
 import pipeline
+import storage
+import accounts
 
 BASE=pipeline.BASE
-ORIGIN=os.getenv("STUDIO_ORIGIN","").rstrip("/")
+SPACE=os.getenv("HF_SPACE_HOST") or os.getenv("SPACE_HOST")
+ORIGIN=("https://"+SPACE if SPACE else os.getenv("STUDIO_ORIGIN","")).rstrip("/")
 SESSION="__Host-lesson"
 MAX_AGE=30*86400
 LIMIT=10*1024*1024
@@ -42,8 +45,11 @@ def check_config():
     if origin.scheme!="https" or not origin.hostname or origin.path or origin.username or origin.query or origin.fragment:
         raise RuntimeError("Configure a single HTTPS origin")
     path=os.environ.get("STUDIO_PASSWORD_FILE","/run/secrets/studio_password")
-    password=Path(path).read_bytes().rstrip(b"\r\n")
-    if not 16<=len(password)<=512:
+    secret=os.environ.pop("STUDIO_PASSWORD",None)
+    if SPACE and (not storage.MOUNT or not (secret or accounts.owner())):
+        raise RuntimeError("Private storage and family password must be configured")
+    password=None if accounts.owner() else (secret.encode() if secret else Path(path).read_bytes().rstrip(b"\r\n"))
+    if not accounts.owner() and not 16<=len(password)<=512:
         raise RuntimeError("A 16 to 512 byte family password is required")
     if jobs.AVATAR_READY:
         os.environ["MOTION_AVATARS"]=str(pipeline.PORTRAITS)
@@ -74,18 +80,22 @@ def logged_in(env):
 
 def login(data):
     supplied=data.get("password")
-    if not isinstance(supplied,str):
+    if not isinstance(supplied,str) or len(supplied)>512:
         raise Fault("login",401)
-    ok=password and hmac.compare_digest(supplied.encode(),password)
+    ok=not accounts.owner() and password and hmac.compare_digest(supplied.encode(),password)
     with jobs.db() as db:
         db.execute("BEGIN IMMEDIATE")
         db.execute("DELETE FROM login_failures WHERE at<unixepoch()-300")
         if db.execute("SELECT COUNT(*) FROM login_failures").fetchone()[0]>=10:
             raise Fault("busy",429)
-        if ok:
+        user=accounts.authenticate(db,data) if accounts.owner() else None
+        if ok or user:
             token=secrets.token_urlsafe(32)
             db.execute("DELETE FROM sessions WHERE expires<=unixepoch()")
             db.execute("INSERT INTO sessions VALUES(?,unixepoch()+?)",(digest(token),MAX_AGE))
+            db.execute("DELETE FROM identities WHERE digest NOT IN (SELECT digest FROM sessions)")
+            if user:
+                db.execute("INSERT INTO identities VALUES(?,?)",(digest(token),user))
             return cookie(token,MAX_AGE)
         db.execute("INSERT INTO login_failures VALUES(unixepoch())")
     raise Fault("login",401)
@@ -147,9 +157,10 @@ def route(env,start):
         healthy=worker and worker.is_alive()
         return answer({"ok":bool(healthy)},200 if healthy else 503)
     key=logged_in(env)
+    user=accounts.current(key)
     if read and path=="/api/session":
-        return answer({"authenticated":bool(key),"voices":pipeline.VOICES,"avatars":jobs.AVATAR_READY})
-    if not key and not (method=="POST" and path=="/api/login"):
+        return answer({"authenticated":user is not None,"accounts":bool(accounts.owner()),"role":accounts.role(user),"voices":pipeline.VOICES,"avatars":jobs.AVATAR_READY})
+    if user is None and not (method=="POST" and path in ("/api/login","/api/access","/api/redeem")):
         raise Fault("login",401)
     if read and path in {f"/avatars/{a}.jpg" for a in pipeline.AVATARS}:
         return binary(BASE/"public"/path[1:],env,start)
@@ -166,6 +177,18 @@ def route(env,start):
             data=json.loads(raw)
             if not isinstance(data,dict):
                 raise Fault("invalid")
+        if path=="/api/access":
+            accounts.issue(data.get("email"),ORIGIN)
+            return answer({})
+        if path=="/api/redeem":
+            accounts.redeem(data)
+            return answer({})
+        if path=="/api/invite":
+            accounts.issue(data.get("email"),ORIGIN,user)
+            return answer({})
+        if path=="/api/revoke":
+            accounts.revoke(user,data.get("email"))
+            return answer({})
         if path=="/api/login":
             return answer({},headers=[login(data)])
         if path=="/api/logout":
@@ -173,7 +196,7 @@ def route(env,start):
                 db.execute("DELETE FROM sessions WHERE digest=?",(key,))
             return answer({},headers=[cookie("",0)])
         if path=="/api/jobs":
-            return answer({"id":jobs.submit(data)},202)
+            return answer({"id":jobs.submit(data,user)},202)
         if path in ("/api/extract","/api/voice"):
             if not processing.acquire(False):
                 raise Fault("busy",429)
@@ -191,7 +214,7 @@ def route(env,start):
                 voice=data.get("voice")
                 if voice not in pipeline.VOICES:
                     raise Fault("unavailable")
-                audio=pipeline.speaker(voice).speak("السَّلَامُ عَلَيْكُمْ، أَهْلًا بِكُمْ فِي دَرْسِنَا اليَوْمَ.")
+                audio=pipeline.speaker(voice).speak("Welcome to our lesson today." if voice.startswith("en-") else "السَّلَامُ عَلَيْكُمْ، أَهْلًا بِكُمْ فِي دَرْسِنَا اليَوْمَ.")
                 buf=io.BytesIO()
                 with wave.open(buf,"wb") as out:
                     out.setparams((1,2,pipeline.RATE,0,"NONE","not compressed"))
@@ -199,11 +222,32 @@ def route(env,start):
                 return answer(buf.getvalue(),ctype="audio/wav")
             finally:
                 processing.release()
+    if path=="/api/workspace" and (read or method=="POST"):
+        with jobs.db() as db:
+            if not read:
+                db.execute("BEGIN IMMEDIATE")
+            row=db.execute("SELECT revision,data FROM workspace WHERE email=?",(user,)).fetchone()
+            rev=row[0] if row else 0
+            if read:
+                return answer({"revision":rev,"note":json.loads(row[1]) if row else None})
+            if data.get("revision")!=rev:
+                raise Fault("conflict",409)
+            note=data.get("note")
+            if note is not None:
+                note=jobs.spec_for({**note,"draft":True})
+            db.execute("INSERT OR REPLACE INTO workspace VALUES(?,?,?)",
+                       (user,rev+1,json.dumps(note,ensure_ascii=False)))
+            return answer({"revision":rev+1})
     if read and path=="/api/jobs":
-        return answer({"jobs":jobs.listing()})
+        return answer({"jobs":jobs.listing(user)})
     m=re.fullmatch("/api/jobs/([0-9a-f]{32})(?:/([a-z0-9.]+))?",path)
     if m:
         job,action=m.groups()
+        if jobs.lookup(job)["owner"]!=user:
+            raise Fault("missing",404)
+        if method=="POST" and action=="rename":
+            jobs.rename(job,data.get("title"))
+            return answer({})
         if method=="DELETE" and not action:
             jobs.change(job,"delete")
             return answer({})
@@ -211,7 +255,7 @@ def route(env,start):
             jobs.change(job,action)
             return answer({"id":job},202)
         if read and action in jobs.EXPORTS-{"metrics.json"} and jobs.lookup(job)["status"]=="completed":
-            return binary(jobs.ROOT/job/action,env,start,env.get("QUERY_STRING")=="download=1")
+            return binary(storage.deliver(jobs.ROOT,job,action),env,start,env.get("QUERY_STRING")=="download=1")
     raise Fault("missing",404)
 
 
@@ -238,8 +282,9 @@ if __name__=="__main__":
     from waitress import serve
     os.umask(0o077)
     check_config()
-    jobs.initialize()
+    jobs.ROOT.mkdir(exist_ok=True,mode=0o700,parents=True)
     handle=jobs.lock()
+    jobs.initialize()
     stop=threading.Event()
     worker=threading.Thread(target=jobs.supervise,args=(stop,),daemon=True)
     worker.start()

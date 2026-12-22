@@ -14,6 +14,8 @@ import wave
 import numpy as np
 
 from jata_voice import JataVoice
+import storage
+import azure_voice
 
 BASE = Path(__file__).resolve().parent
 PORTRAITS = BASE / "public/avatars"
@@ -21,14 +23,16 @@ AVATARS = {p.stem for p in PORTRAITS.glob("*.jpg")}
 FFMPEG = os.environ.get("FFMPEG", "ffmpeg")
 RATE, FPS, STEP = 24000, 25, 960
 FONT = os.environ.get("LESSON_FONT", "Noto Sans Arabic")
-REV = "pcm24-v3"
-VOICES = ["jata"]
+REV = "pcm24-v4"
+VOICES = ["jata"] + (list(azure_voice.VOICES) if azure_voice.cap() else [])
 if os.getenv("TINY_MODEL_DIR"):
     VOICES.extend(["nf2", "sf1"])
 
 
 @functools.lru_cache(1)
 def speaker(voice):
+    if voice in azure_voice.VOICES:
+        return azure_voice.AzureVoice(voice)
     if voice == "jata":
         return JataVoice()
     if voice in VOICES:
@@ -71,8 +75,7 @@ def protect(left,right):
                 and plain(right).startswith("السلام"))
 
 
-def cues_for(text, words, count):
-    """Use ONNX word starts when one-to-one, otherwise align to measured utterance."""
+def cue_groups(text):
     tokens = text.split()
     groups = []
     start = 0
@@ -88,9 +91,19 @@ def cues_for(text, words, count):
     if len(groups) > 1 and len(groups[-1][1]) < 12:
         a, last = groups.pop()
         groups[-1] = groups[-1][0], groups[-1][1]+" "+last
-    timed = len(words) == len(tokens)
-    starts = [round(words[i][1]*RATE) if timed else round(count*i/len(tokens))
-              for i, _ in groups] + [count]
+    return groups
+
+
+def cues_for(text, words, count):
+    tokens=text.split()
+    groups=cue_groups(text)
+    if len(words) != len(tokens):
+        if len(groups)>1:
+            raise ValueError("Multiple captions require measured word boundaries")
+        return [(0,count,text)]
+    starts = [round(words[i][1]*RATE) for i, _ in groups] + [count]
+    if any(x>=y for x,y in zip(starts,starts[1:])):
+        raise ValueError("Invalid word clock")
     starts[0] = 0
     return [(starts[i], starts[i+1], phrase) for i, (_, phrase) in enumerate(groups)]
 
@@ -121,6 +134,8 @@ def cached(path, key):
 def record(path, key, **metadata):
     meta = dict(key=key, sha=sha(path), **metadata)
     put(path.with_suffix(".json"), json.dumps(meta).encode())
+    storage.persist(path)
+    storage.persist(path.with_suffix(".json"))
     return meta
 
 
@@ -138,13 +153,30 @@ def synth(path, text, spec):
     if info:
         return info
     pcm, words = speaker(voice).speak_timed(phrase)
+    # If a number, pronunciation or ligature changed the token count, capture
+    # the actual audio length of each cue rather than interpolating positions.
+    if len(words)!=len(text.split()) and len(text.split())>1:
+        grouped=cue_groups(text)
+        if len(grouped)>1:
+            blocks,real=[],[]
+            tick=0
+            for _,label in grouped:
+                chunk=speaker(voice).speak(spoken(label,spec["dictionary"]))
+                blocks.append(chunk)
+                real.append((tick,tick+len(chunk),label))
+                tick+=len(chunk)
+            pcm=np.concatenate(blocks)
+        else:
+            real=[(0,len(pcm),text)]
+    else:
+        real=cues_for(text,words,len(pcm))
     if len(pcm) < 1000 or not np.isfinite(pcm).all() or np.abs(pcm).max() > 1:
         raise ValueError("PCM")
     raw = (pcm * 32767).round().astype("<i2").tobytes()
     tmp = path.with_suffix(".part")
     wav(tmp, raw)
     tmp.replace(path)
-    return record(path, key, samples=len(pcm), cues=cues_for(text, words, len(pcm)),
+    return record(path, key, samples=len(pcm), cues=real,
                   aligned=len(words) == len(text.split()))
 
 
@@ -182,7 +214,7 @@ def esc(text):
 
 def compose(cues, spec, samples):
     slides = spec["mode"] == "slides"
-    size = 55 if spec["size"] == "large" else 46
+    size = 61 if spec["size"] == "large" else 54
     bg = spec["background"]
     data = """[Script Info]
 ScriptType: v4.00+
@@ -194,7 +226,7 @@ WrapStyle: 0
 Format: Name,Fontname,Fontsize,PrimaryColour,SecondaryColour,OutlineColour,BackColour,Bold,Italic,Underline,StrikeOut,ScaleX,ScaleY,Spacing,Angle,BorderStyle,Outline,Shadow,Alignment,MarginL,MarginR,MarginV,Encoding
 """
     for name,pt,clr,outline,edge,align,margin in [
-        ("Heading",32,"94CFEE","00162414",0,5,50),
+        ("Heading",48,"94CFEE","00162414",0,5,50),
         ("Body",size+4,"FFFFFF","30162414",0,5,48),
         ("Caption",size,"FFFFFF","40140F0C" if bg else "00140F0C",8 if bg else 2,2,51)]:
         border = 3 if name=="Caption" and bg else 1
@@ -209,7 +241,7 @@ Format: Name,Fontname,Fontsize,PrimaryColour,SecondaryColour,OutlineColour,BackC
         data += add(0,samples,"Heading",r"{\pos(862,135)}",linebreak(title))
     for a,b,text in cues:
         if slides:
-            data += add(a,b,"Body",r"{\pos(862,369)\fad(130,90)}",linebreak(text))
+            data += add(a,b,"Body",r"{\an5\pos(862,369)\fad(130,90)\q2}",linebreak(text))
         elif spec["captions"]:
             data += add(a,b,"Caption","",linebreak(text))
     return data
@@ -230,10 +262,10 @@ def movie(root, idx, spec, path, start, frames, raw, cues):
     put(root/"layout.ass",compose(cues,spec,frames*STEP).encode())
     if slide:
         args = ["-framerate","25","-i",str(PORTRAITS/(spec["avatar"]+".jpg"))]
-        filters = ("scale=-2:618,crop=400:618,pad=1280:720:48:50:color=0x14243b,"
-                   "drawbox=x=48:y=50:w=400:h=618:c=0xeecf94@0.72:t=2,"
-                   "drawbox=x=797:y=216:w=130:h=2:c=0xeecf94@0.7:t=fill,"
-                   "drawbox=x=520:y=644:w=684:h=2:c=0xeecf94@0.4:t=fill,loop=loop=-1:size=1:start=0,setpts=N/(25*TB),")
+        filters = ("scale=-2:618,crop=400:618,pad=1280:720:48:50:color=0x18372E,"
+                   "drawbox=x=48:y=50:w=400:h=618:c=0xB49A70@0.72:t=2,"
+                   "drawbox=x=797:y=216:w=130:h=2:c=0xB49A70@0.7:t=fill,"
+                   "drawbox=x=520:y=644:w=684:h=2:c=0xB49A70@0.4:t=fill,loop=loop=-1:size=1:start=0,setpts=N/(25*TB),")
     else:
         wav(root/"input.wav",raw)
         env = {**os.environ, "MOTION_AVATARS":str(PORTRAITS)}
@@ -271,6 +303,8 @@ def render(root,spec,progress):
     root = Path(root).resolve()
     root.mkdir(mode=0o700,parents=True,exist_ok=True)
     parts = split(spec["script"])
+    if spec["voice"] in azure_voice.VOICES:
+        parts=[label for t in parts for _,label in cue_groups(t)]
     points, files, samples = [], [], 0
     for i, text in enumerate(parts):
         progress("narration",i,len(parts))
@@ -281,7 +315,8 @@ def render(root,spec,progress):
         samples += info["samples"]
     progress("captions",0,1)
     subtitles(points,root)
-    assert " ".join(x[2] for x in points)==" ".join(spec["script"].split())
+    if " ".join(x[2] for x in points)!=" ".join(spec["script"].split()):
+        raise ValueError("Caption coverage")
     frames = math.ceil(samples/STEP)
     # One audio encode avoids cumulative AAC priming and per-scene video rounding.
     with wave.open(str(root/"narration.wav"),"wb") as narration:
@@ -292,6 +327,18 @@ def render(root,spec,progress):
                 if len(data)!=n*2:
                     raise RuntimeError("Incomplete checkpoint")
                 narration.writeframes(data)
+    # One global gain keeps every checkpoint on the same 24 kHz timeline.
+    measures=subprocess.run([FFMPEG,"-nostdin","-hide_banner","-i","narration.wav",
+        "-af","loudnorm=I=-18:TP=-2:LRA=10:print_format=json","-f","null","-"],
+        cwd=root,capture_output=True,timeout=900,check=True).stderr.decode()
+    report=json.loads(measures[measures.rindex("{"):])
+    integrated,peak=float(report["input_i"]),float(report["input_tp"])
+    if not math.isfinite(integrated+peak):
+        raise ValueError("No audible speech")
+    gain=min(12,-18-integrated,-2-peak)
+    ff(["-i","narration.wav","-af",f"volume={gain:.4f}dB","-ar","24000","-ac","1",
+        "-c:a","pcm_s16le","balanced.wav"],root)
+    (root/"balanced.wav").replace(root/"narration.wav")
     cuts = [0]
     limit = (45 if spec["mode"]=="slides" else 10)*RATE
     for a,b,_ in points:

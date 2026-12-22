@@ -15,10 +15,11 @@ import time
 import uuid
 
 import pipeline
+import storage
 
 ACTIVE = ("narration","captions","animation","finalizing")
 TERMINAL = ("completed","cancelled","failed","draft")
-EXPORTS = {"poster.jpg","video.mp4","subtitles.srt","subtitles.vtt","metrics.json"}
+EXPORTS = {"narration.wav","poster.jpg","video.mp4","subtitles.srt","subtitles.vtt","metrics.json"}
 AVATAR_READY = os.getenv("ENABLE_AVATARS")=="1"
 ROOT = Path(os.environ.get("STUDIO_DATA","/data")).resolve()
 LIMIT = int(os.getenv("STUDIO_LIMIT_GB","16")) * 1024**3
@@ -31,9 +32,12 @@ class Fault(Exception):
 
 def initialize():
     ROOT.mkdir(mode=0o700, parents=True,exist_ok=True)
-    with db() as con:
+    import accounts
+    with db(sync=False) as con:
         con.execute("PRAGMA journal_mode=WAL")
         con.executescript("""
+        CREATE TABLE IF NOT EXISTS generation (n INTEGER NOT NULL);
+        INSERT INTO generation SELECT 0 WHERE NOT EXISTS(SELECT 1 FROM generation);
         CREATE TABLE IF NOT EXISTS jobs (
           id TEXT PRIMARY KEY, request TEXT UNIQUE NOT NULL, spec TEXT NOT NULL,
           created INTEGER NOT NULL, updated INTEGER NOT NULL, status TEXT NOT NULL,
@@ -43,16 +47,24 @@ def initialize():
         CREATE TABLE IF NOT EXISTS sessions (digest TEXT PRIMARY KEY, expires INTEGER);
         CREATE TABLE IF NOT EXISTS login_failures (at INTEGER);
         """)
+        con.executescript(accounts.SCHEMA)
+        if not any(r[1]=="owner" for r in con.execute("PRAGMA table_info(jobs)")):
+            con.execute("ALTER TABLE jobs ADD COLUMN owner TEXT NOT NULL DEFAULT ''")
+        storage.restore(con,ROOT)
+        if accounts.owner():
+            con.execute("UPDATE jobs SET owner=? WHERE owner=''",(accounts.owner(),))
 
 
 @contextlib.contextmanager
-def db():
+def db(sync=True):
     con = sqlite3.connect(ROOT/"studio.sqlite",timeout=10)
     con.row_factory = sqlite3.Row
     try:
         con.execute("PRAGMA synchronous=FULL")
         with con:
             yield con
+            if sync and con.total_changes:
+                storage.snapshot(con)
     finally:
         con.close()
 
@@ -88,7 +100,8 @@ def spec_for(data):
                 copy=pipeline.spoken(t,d)
                 if len(copy)>500:
                     raise ValueError()
-                speech_copy(copy)
+                if spec["voice"] not in pipeline.azure_voice.VOICES:
+                    speech_copy(copy)
         except ValueError:
             raise Fault("invalid")
     return spec
@@ -102,10 +115,11 @@ def safe_space():
         raise Fault("storage",507)
 
 
-def submit(data):
+def submit(data,user=""):
     key=data.get("request_id")
     if not isinstance(key,str) or not re.fullmatch(r"[A-Za-z0-9_-]{16,80}",key):
         raise Fault("invalid")
+    key=user+"|"+key if user else key
     spec=json.dumps(spec_for(data),ensure_ascii=False,sort_keys=True)
     status="draft" if data.get("draft") is True else "waiting"
     now=int(time.time())
@@ -121,13 +135,13 @@ def submit(data):
         if con.execute("SELECT COUNT(*) FROM jobs").fetchone()[0]>=250:
             raise Fault("storage",507)
         if status=="waiting":
-            prev=con.execute("SELECT id FROM jobs WHERE spec=? AND status NOT IN ('draft','failed','completed','cancelled')",(spec,)).fetchone()
+            prev=con.execute("SELECT id FROM jobs WHERE spec=? AND owner=? AND status NOT IN ('draft','failed','completed','cancelled')",(spec,user)).fetchone()
             if prev:
                 return prev["id"]
             if con.execute("SELECT COUNT(*) FROM jobs WHERE status='waiting'").fetchone()[0]>=8:
                 raise Fault("busy",429)
-        con.execute("INSERT INTO jobs(id,request,spec,created,updated,status) VALUES(?,?,?,?,?,?)",
-                    (job,key,spec,now,now,status))
+        con.execute("INSERT INTO jobs(id,request,spec,created,updated,status,owner) VALUES(?,?,?,?,?,?,?)",
+                    (job,key,spec,now,now,status,user))
     return job
 
 
@@ -139,11 +153,11 @@ def lookup(job):
         return row
 
 
-def listing():
+def listing(user=""):
     with db() as con:
         return [{**json.loads(row["spec"]),**{k:row[k] for k in
                 ("id","status","created","done","total","duration","error")}}
-                for row in con.execute("SELECT * FROM jobs ORDER BY created DESC,rowid DESC")]
+                for row in con.execute("SELECT * FROM jobs WHERE owner=? ORDER BY created DESC,rowid DESC",(user,))]
 
 
 def change(job, op):
@@ -165,10 +179,21 @@ def change(job, op):
             raise Fault("busy",409)
 
 
+def rename(job,title):
+    if not isinstance(title,str) or len(title)>140 or re.search(r"[\x00-\x1f]",title):
+        raise Fault("invalid")
+    with db() as con:
+        if not con.execute("UPDATE jobs SET spec=json_set(spec,'$.title',?),updated=unixepoch() "
+                           "WHERE id=? AND status IN ('draft','completed','cancelled','failed')",
+                           (title.strip(),job)).rowcount:
+            raise Fault("busy",409)
+
+
 def cleanup():
     # Only the supervisor removes directories, never while a child is running.
     with db() as con:
         known={r["id"]:r for r in con.execute("SELECT id,status,updated FROM jobs")}
+    storage.sweep(known,time.time())
     for root in ROOT.iterdir():
         if not re.fullmatch("[0-9a-f]{32}",root.name) or not root.is_dir():
             continue
@@ -199,7 +224,7 @@ def claim():
 
 
 def set_state(job,status,done,total,duration=0):
-    with db() as con:
+    with db(sync=status=="completed") as con:
         changed=con.execute("""UPDATE jobs SET status=?,done=?,total=?,duration=?,updated=unixepoch()
                                WHERE id=? AND status IN ('narration','animation','captions','finalizing')""",
                              (status,done,total,duration,job)).rowcount
@@ -227,6 +252,8 @@ def work(job):
     try:
         spec=json.loads(lookup(job)["spec"])
         duration=pipeline.render(ROOT/job,spec,progress)
+        for name in EXPORTS:
+            storage.persist(ROOT/job/name)
         set_state(job,"completed",1,1,duration)
     except Fault as exc:
         failure(job,exc.code)
@@ -248,7 +275,7 @@ def supervise(stop):
     while not stop.is_set():
         if time.monotonic()>=sweep:
             cleanup()
-            sweep=time.monotonic()+30
+            sweep=time.monotonic()+(300 if storage.MOUNT else 30)
         job=claim()
         if not job:
             stop.wait(0.8)

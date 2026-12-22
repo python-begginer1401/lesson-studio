@@ -156,3 +156,30 @@ class Suite(unittest.TestCase):
         self.assertEqual(self.call("GET",url)[0],404)
         jobs.cleanup()
         self.assertFalse(folder.exists())
+
+
+class MountedStorage(unittest.TestCase):
+    def test_ephemeral_disk_loss(self):
+        import storage
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            with mock.patch.object(storage,"MOUNT",str(root)),mock.patch.object(jobs,"ROOT",root/"disk"):
+                jobs.initialize()
+                job=jobs.submit(script())
+                jobs.claim()
+                piece=jobs.ROOT/job/"a000000.wav"
+                piece.parent.mkdir()
+                piece.write_bytes(b"fixture")
+                storage.persist(piece)
+                shutil.rmtree(jobs.ROOT)
+                jobs.initialize()
+                jobs.recover()
+                self.assertEqual(jobs.claim(),job)
+                self.assertEqual(piece.read_bytes(),b"fixture")
+                jobs.change(job,"cancel")
+                jobs.change(job,"delete")
+                jobs.cleanup()
+                self.assertFalse((root/job/piece.name).exists())
+                shutil.rmtree(jobs.ROOT)
+                jobs.initialize()
+                self.assertEqual(jobs.listing(),[])

@@ -1,0 +1,23 @@
+name: Educational presentation and narration
+on:
+  push:
+    branches: [codex/family-cloud-20261222]
+    paths: [tests/lesson_media.py, .github/workflows/lesson-media.yml]
+permissions:
+  contents: read
+jobs:
+  media:
+    timeout-minutes: 24
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        test: [samples, lesson, 300, 1800]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Clean build with verified model files
+        run: docker build --target standard -t studio:test .
+      - name: Inspect an offline cloud render
+        run: docker run --network none --rm -i studio:test python - ${{ matrix.test }} < tests/lesson_media.py
