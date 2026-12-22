@@ -1,0 +1,25 @@
+name: Check server release
+on:
+  push:
+    branches: [codex/remote-studio-20261222]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Inspect old deployment without submitting content
+        run: |
+          curl -sSL --max-time 25 -w 'Pages HTTP %{http_code}\n' https://python-begginer1401.github.io/lesson-studio/ -o /tmp/old || true
+          grep -Eo '<title>[^<]*|<script[^>]*src="[^"]*|id="(cloud|permission|token)"' /tmp/old || true
+          git ls-files -s public/avatars/
+          test "$(find public/avatars -name '*.jpg' | wc -l)" -eq 6
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Check availability of the pinned voice model
+        run: |
+          python fetch_voice.py /tmp/jata
