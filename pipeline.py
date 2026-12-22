@@ -21,7 +21,7 @@ AVATARS = {p.stem for p in PORTRAITS.glob("*.jpg")}
 FFMPEG = os.environ.get("FFMPEG", "ffmpeg")
 RATE, FPS, STEP = 24000, 25, 960
 FONT = os.environ.get("LESSON_FONT", "Noto Sans Arabic")
-REV = "pcm24-v2"
+REV = "pcm24-v3"
 VOICES = ["jata"]
 if os.getenv("TINY_MODEL_DIR"):
     VOICES.extend(["nf2", "sf1"])
@@ -65,6 +65,12 @@ def spoken(text, mapping):
     return re.sub(r"(?<![\wً-ْٰ])(?:"+keys+r")(?![\wً-ْٰ])", lambda m: mapping[m[0]], text)
 
 
+def protect(left,right):
+    plain = lambda s: re.sub("[ً-ْٰ]","",s)
+    return bool(re.search(r"(?:^|\s)(?:عليه|عليها|عليهما|عليهم|عليهن)$",plain(left))
+                and plain(right).startswith("السلام"))
+
+
 def cues_for(text, words, count):
     """Use ONNX word starts when one-to-one, otherwise align to measured utterance."""
     tokens = text.split()
@@ -72,6 +78,8 @@ def cues_for(text, words, count):
     start = 0
     for i, token in enumerate(tokens):
         phrase = " ".join(tokens[start:i+1])
+        if i+1<len(tokens) and protect(token,tokens[i+1]):
+            continue
         if (len(phrase) > 48 or i-start >= 8 or
             (len(phrase) >= 26 and token.endswith(("،", ",", "؛", "؟", "."))) or
             i == len(tokens)-1):
@@ -150,7 +158,7 @@ def stamp(n, ass=False):
 def linebreak(text):
     if len(text) <= 31:
         return text
-    n = min((i for i,x in enumerate(text) if x == ' '),
+    n = min((i for i,x in enumerate(text) if x == " " and not protect(text[:i],text[i+1:])),
             key=lambda i:abs(i-len(text)/2), default=None)
     return text if not n else text[:n]+"\n"+text[n+1:]
 

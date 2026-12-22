@@ -253,3 +253,17 @@ dialog .frame {border-radius:9px;text-align:center}
  .entry input {grid-column:1}
  .entry button {grid-column:2;grid-row:1/3}
 }
+
+/* Put the primary action immediately after the editor on narrow screens.
+   No fixed control obscures the preview or the on-screen keyboard. */
+@media (max-width:759px) {
+ #create {display:grid;grid-template-columns:minmax(0,1fr);max-width:600px;margin:auto;
+   padding:var(--gutter) var(--gutter) calc(25px + env(safe-area-inset-bottom));gap:16px}
+ .workspace {display:contents}
+ .editor {grid-row:1}
+ .visual {grid-row:3}
+ footer {position:static;grid-row:2;inset:auto;z-index:auto;border:0;background:transparent}
+ .bar {padding:0;min-height:unset}
+ .bar button {min-height:52px}
+ .bar .secondary {background:#fff}
+}

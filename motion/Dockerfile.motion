@@ -1,0 +1,19 @@
+# Build from the repository root, after building Dockerfile target standard as studio-standard:base.
+ARG STANDARD_IMAGE=studio-standard:base
+FROM ${STANDARD_IMAGE} AS motion
+USER root
+WORKDIR /app
+ENV MOTION_AVATARS=/app/public/avatars MOTION_MODELS=/opt/motion/models \
+    AMPIXA_TH_WEIGHTS=/opt/motion/models/ampixa MOTION_PROFILES=/opt/motion/profiles \
+    HF_HOME=/tmp/motion-hf ENABLE_AVATARS=0
+COPY motion/requirements.lock motion/profiles.lock ./motion/
+RUN apt-get update && apt-get install -y --no-install-recommends git \
+ && rm -rf /var/lib/apt/lists/* \
+ && python -m pip install --no-cache-dir torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu \
+ && python -m pip install --no-cache-dir -r motion/requirements.lock \
+ && python -m pip install --no-cache-dir --no-deps -r motion/profiles.lock \
+ && mkdir /opt/motion && chown studio /opt/motion
+COPY motion/render.py motion/profiles.py motion/install_models.py motion/inspect_clip.py ./motion/
+USER studio
+RUN python motion/install_models.py && python motion/profiles.py && python motion/install_models.py --check
+# Enable via ENABLE_AVATARS=1 only after a separate worker smoke test and quality review.

@@ -1,0 +1,21 @@
+name: Test optional presenter container
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/remote-studio-20261222]
+    paths: [motion/**, tests/motion_smoke.py, .github/workflows/motion.yml]
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the CPU image and check pinned motion assets
+        run: |
+          docker build --target standard -t studio-standard:base .
+          docker build -f motion/Dockerfile.motion -t studio-motion:test .
+      - name: Render a short Arabic greeting without network access
+        run: |
+          docker run --rm -i --network none -e ENABLE_AVATARS=1 -e STUDIO_DATA=/tmp/smoke studio-motion:test python - < tests/motion_smoke.py

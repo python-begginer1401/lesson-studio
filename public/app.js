@@ -9,6 +9,8 @@ const make = (tag, text, cls) => {
   return el;
 };
 const messages = {
+  credits: ['حقوق الاستخدام','Credits'],
+  creditNote: ['للاستخدام العائلي غير التجاري. أضفنا معالجة للتشكيل وأوقات الكلمات.','For noncommercial family use. We adapted vowel handling and word timing.'],
   brand: ['استوديو الدروس', 'Lesson Studio'],
   language: ['English', 'العربية'],
   privacy: ['استوديو خاص', 'Private studio'],

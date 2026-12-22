@@ -1,0 +1,3 @@
+# Python 3.11 add-on, installed after requirements.lock.
+# Install this with --no-deps. Only the CPU pose and rendering primitives are used.
+ampixa-talkinghead @ git+https://github.com/Ampixa/talkinghead.git@887c7fc0581cd58ec68ab5f3951722befa861109

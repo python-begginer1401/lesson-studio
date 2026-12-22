@@ -28,8 +28,11 @@ jobs:
           JATA_MODEL_DIR: /tmp/jata
           TINY_MODEL_DIR: /tmp/tiny
         run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-noto-core
           pip install numpy==1.26.4 onnxruntime==1.20.1
           python tiny_voice.py --install --smoke-test /tmp/samples
+          python -m unittest discover -s tests -v
+          python -m unittest discover -s motion -v
       - name: Test isolated HTTPS deployment, browser closure and download
         run: bash tests/smoke.sh
       - name: Save synthetic UI and media test evidence
@@ -39,3 +42,8 @@ jobs:
           name: acceptance
           path: evidence/
           retention-days: 7
+      - name: Review responsive screenshots from the public synthetic fixture
+        if: always()
+        run: |
+          pip install pillow
+          python tests/layout_review.py
