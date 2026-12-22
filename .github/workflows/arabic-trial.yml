@@ -2,7 +2,7 @@ name: Arabic presenter integration
 on:
   push:
     branches: [codex/family-cloud-20261222]
-    paths: [tests/motion_trial.py, tests/assemble_trial.py, .github/workflows/arabic-trial.yml]
+    paths: [tests/motion_trial.py, tests/assemble_trial.py]
 permissions:
   contents: read
 jobs:
@@ -46,11 +46,11 @@ jobs:
           pattern: chunk-*
           path: clips
           merge-multiple: true
-      - run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq ffmpeg python3-numpy
-          cd clips
-          /usr/bin/python3 ../tests/assemble_trial.py
+      - name: Check retained segments without recomputing neural outputs
+        run: |
+          docker build --target standard -t studio:check .
+          chmod -R a+rwX clips
+          docker run --rm --network none -i -w /clips -v "$PWD/clips:/clips" studio:check python - < tests/assemble_trial.py
       - uses: actions/upload-artifact@v4
         with:
           name: Zainab

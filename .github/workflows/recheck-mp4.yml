@@ -1,8 +1,11 @@
 name: Verify retained regression clips
 on:
-  push:
-    branches: [codex/family-cloud-20261222]
-    paths: [.github/workflows/recheck-mp4.yml]
+  workflow_dispatch:
+    inputs:
+      source_run:
+        description: Completed Arabic presenter segment workflow run
+        required: true
+        type: string
 permissions:
   contents: read
   actions: read
@@ -17,7 +20,7 @@ jobs:
       - uses: actions/download-artifact@v5
         with:
           pattern: chunk-*
-          run-id: 51137609482
+          run-id: ${{ inputs.source_run }}
           github-token: ${{ github.token }}
           path: clips
           merge-multiple: true

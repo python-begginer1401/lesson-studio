@@ -2,6 +2,7 @@ name: Check server release
 on:
   push:
     branches: [codex/family-cloud-20261222]
+    paths: ['*.py', 'requirements.txt', 'Dockerfile', 'Caddyfile', 'compose*.yaml', 'public/**', 'tests/**', 'motion/**']
   workflow_dispatch:
 permissions:
   contents: read
