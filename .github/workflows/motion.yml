@@ -2,7 +2,7 @@ name: Test optional presenter container
 on:
   workflow_dispatch:
   push:
-    branches: [codex/remote-studio-20261222]
+    branches: [codex/family-cloud-20261222]
     paths: [motion/**, tests/motion_smoke.py, .github/workflows/motion.yml]
 permissions:
   contents: read

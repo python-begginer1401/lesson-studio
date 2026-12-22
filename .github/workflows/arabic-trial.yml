@@ -1,0 +1,58 @@
+name: Arabic presenter integration
+on:
+  push:
+    branches: [codex/family-cloud-20261222]
+    paths: [tests/motion_trial.py, tests/assemble_trial.py, .github/workflows/arabic-trial.yml]
+permissions:
+  contents: read
+jobs:
+  segments:
+    strategy:
+      max-parallel: 5
+      matrix:
+        part: [0,1,2,3,4]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 23
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Build pinned CPU test environment
+        run: |
+          docker build --target standard -t studio-standard:base .
+          docker build -f motion/Dockerfile.motion -t studio-motion:test .
+      - name: Render isolated test sentence
+        run: |
+          mkdir -m 777 chunk
+          docker run --network none --rm -i -v "$PWD/chunk:/tmp/trial" studio-motion:test python - ${{ matrix.part }} < tests/motion_trial.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chunk-${{ matrix.part }}
+          retention-days: 1
+          path: |
+            chunk/${{ matrix.part }}.mp4
+            chunk/${{ matrix.part }}.wav
+            chunk/${{ matrix.part }}.txt
+  inspect:
+    needs: segments
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v5
+        with:
+          pattern: chunk-*
+          path: clips
+          merge-multiple: true
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg python3-numpy
+          cd clips
+          /usr/bin/python3 ../tests/assemble_trial.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Zainab
+          retention-days: 7
+          path: clips/Zainab.*
