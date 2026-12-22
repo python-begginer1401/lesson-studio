@@ -1,0 +1,42 @@
+name: Check accessible role query contract
+on:
+  push:
+    branches: [codex/family-cloud-20261222]
+    paths: [.github/workflows/role-check.yml]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Verify the DOM type definition and run exact accessible name assertions
+        run: |
+          set -eu
+          mkdir contract && cd contract
+          npm init --yes >/dev/null
+          npm install --ignore-scripts --no-audit --no-fund typescript@5.9.3 @testing-library/dom@10.4.2 jsdom@20.0.3
+          cat > query.ts <<'EOF'
+          import {screen} from '@testing-library/dom';
+          async function query(){
+            await screen.findByRole('button',{name:'Join',exact:true});
+            screen.getByRole('button',{name:'Join',exact:true});
+          }
+          EOF
+          if npx tsc --strict --noEmit --target ES2022 --moduleResolution node query.ts >before.log; then exit 1; fi
+          cat before.log
+          grep -q "exact.*ByRoleOptions" before.log
+          sed -i 's/,exact:true//g' query.ts
+          npx tsc --strict --noEmit --target ES2022 --moduleResolution node query.ts
+          node <<'NODE'
+          const assert=require('node:assert/strict');
+          const {JSDOM}=require('jsdom');
+          const {getByRole,findByRole}=require('@testing-library/dom');
+          const body=new JSDOM('<button>Join</button><button>Join later</button>').window.document.body;
+          assert.equal(getByRole(body,'button',{name:'Join'}).textContent,'Join');
+          assert.throws(()=>getByRole(body,'button',{name:'Joi'}));
+          findByRole(body,'button',{name:'Join'}).then(el=>assert.equal(el.textContent,'Join'));
+          NODE
