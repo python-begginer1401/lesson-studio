@@ -9,6 +9,30 @@ const make = (tag, text, cls) => {
   return el;
 };
 const messages = {
+  email:['البريد الإلكتروني','Email'],
+  access:['إعداد الحساب أو استعادة كلمة المرور','Set up or reset my password'],
+  activate:['تعيين كلمة المرور','Set password'],
+  sent:['تحققي من بريدك لاستكمال إعداد الحساب.','Check your email for the private setup link.'],
+  weak:['اختاري كلمة مرور من ١٢ حرفًا على الأقل.','Use at least 12 characters.'],
+  expired:['الرابط غير صالح أو منتهي الصلاحية.','This link is invalid or expired.'],
+  mail:['تعذّر إرسال الرسالة.','Could not send email.'],
+  family:['بريد إحدى أفراد العائلة','Family email'],
+  invite:['إرسال دعوة خاصة','Send invitation'],
+  revoke:['إلغاء الوصول','Revoke access'],
+  revoked:['أُلغي الوصول.','Access revoked.'],
+  denied:['هذه العملية متاحة للمالك فقط.','Only the owner can do that.'],
+  prepare:['إعداد الدرس','Prepare lesson'],
+  makeVideo:['المعاينة والإنشاء','Preview and create'],
+  saved:['حُفظ تلقائيًا','Saved'],
+  conflict:['تم تعديل المسودة على جهاز آخر. احفظي نسخة قبل إعادة التحميل.','Changed on another device. Save a copy before reloading.'],
+  budget:['توقّف الصوت عند حد الاستخدام. اختاري صوتًا آخر.','Speech limit reached. Choose another voice.'],
+  audio:['الصوت','Audio'],
+  rename:['إعادة التسمية','Rename'],
+  'ar-SA-ZariyahNeural':['زارية · السعودية','Zariyah · Saudi Arabia'],
+  'ar-EG-SalmaNeural':['سلمى · مصر','Salma · Egypt'],
+  'ar-AE-FatimaNeural':['فاطمة · الإمارات','Fatima · UAE'],
+  'en-US-JennyNeural':['جيني · الإنجليزية الأمريكية','Jenny · US'],
+  'en-GB-SoniaNeural':['سونيا · الإنجليزية البريطانية','Sonia · UK'],
   credits: ['حقوق الاستخدام','Credits'],
   creditNote: ['للاستخدام العائلي غير التجاري. أضفنا معالجة للتشكيل وأوقات الكلمات.','For noncommercial family use. We adapted vowel handling and word timing.'],
   brand: ['استوديو الدروس', 'Lesson Studio'],
@@ -39,8 +63,8 @@ const messages = {
   enlarge: ['تكبير المعاينة', 'Enlarge preview'],
   mode: ['نوع الفيديو', 'Video format'],
   talking: ['مقدّمة متحرّكة', 'Talking presenter'],
-  slides: ['شرائح', 'Slides'],
-  slideLabel: ['شرائح بصوت وصورة ثابتة', 'Narrated slides · still portrait'],
+  slides: ['العرض التعليمي', 'Presentation'],
+  slideLabel: ['العرض التعليمي · صورة ثابتة', 'Narrated slides · still portrait'],
   noText: ['سيظهر نص الدرس هنا', 'Your script will appear here'],
   choose: ['اختيار المقدّمة', 'Choose your presenter'],
   galleryHint: ['اختاري مقدّمة للعودة إلى درسِك.', 'Select a presenter to return to your lesson.'],
@@ -166,6 +190,9 @@ const pages = ['create','library','presenters','settings'];
 let page='create', chosen=pref.get('avatar','zainab'), mode='slides', voices=[], avatars=false;
 if (!Object.hasOwn(people, chosen)) chosen='zainab';
 let jobs=[], loggedIn=false, epoch=0, pageError=false, previewAudio, toastTimeout, fetching=false, sending=false;
+let setupToken=new URLSearchParams(location.hash.slice(1)).get('setup');
+if(setupToken) history.replaceState(null,'',location.pathname);
+let revision=0, autoTimer, lastSave=Promise.resolve();
 let activeRequest=null, activePreview=null, dirty=false;
 const canShare = !!(navigator.share && navigator.canShare);
 const inProgress = j => ['waiting','narration','animation','captions','finalizing'].includes(j.status);
@@ -350,6 +377,7 @@ async function request(path,{body, method, type='json', signal, format}={}){
   const s=await res.text(); return s?JSON.parse(s):{};
 }
 function signInScreen(reason){
+  clearTimeout(autoTimer); $('auto').textContent=''; $('email').value=$('familyEmail').value='';
   epoch++; loggedIn=false; jobs=[]; dirty=false; fetching=false; activeRequest=null;
   stopVoice(); $('dialog').close();
   for (const id of ['script','title','password','file']) $(id).value='';
@@ -361,26 +389,49 @@ function signInScreen(reason){
 }
 async function boot(){
   const session=await request('session');
-  if(!session.authenticated) return signInScreen();
+  $('byEmail').hidden=$('access').hidden=!session.accounts;
+  $('email').required=session.accounts;
+  $('family').hidden=session.role!=='owner';
+  if(!session.authenticated){
+    signInScreen();
+    if(setupToken){$('login').textContent=t('activate'); $('password').autocomplete='new-password'}
+    return;
+  }
   epoch++; loggedIn=true;
-  voices=session.voices.filter(id=>['jata','nf2','sf1','nabra'].includes(id));
+  voices=session.voices.filter(id=>Object.hasOwn(messages,id));
   avatars=session.avatars===true;
   mode=avatars && pref.get('mode','avatar')==='avatar'?'avatar':'slides';
   voiceOptions(pref.get('voice',voices[0]));
   page='create'; translate();
   $('gate').hidden=$('opening').hidden=true; $('app').hidden=false;
+  const snapshot=await request('workspace');
+  revision=snapshot.revision;
+  if(snapshot.note && !dirty) reuse(snapshot.note);
   const loaded=await updateJobs();
   if (loaded && jobs.length && !$('corrections').children.length && page!=='settings' && !dirty) setDictionary(jobs[0].dictionary);
 }
 $('signin').onsubmit=async e=>{
   e.preventDefault(); $('login').disabled=true; $('loginError').hidden=true;
   try {
-    await request('login',{body:{password:$('password').value}});
+    const body={email:$('email').value,password:$('password').value};
+    if(setupToken) {await request('redeem',{body:{...body,token:setupToken}});setupToken=null}
+    await request('login',{body});
     $('password').value=''; await boot();
   } catch (err){
     $('loginError').textContent=issue(err); $('loginError').hidden=false;
   } finally { $('login').disabled=false; }
 };
+async function familyAction(action,field){
+  if(!$(field).value||!$(field).reportValidity())return $(field).focus();
+  try{
+    await request(action,{body:{email:$(field).value}});
+    notify(t(action==='access'?'sent':action==='invite'?'invite':'revoked'));
+    if(field==='familyEmail')$(field).value='';
+  }catch(err){notify(issue(err),true)}
+}
+$('access').onclick=()=>familyAction('access','email');
+$('invite').onclick=()=>familyAction('invite','familyEmail');
+$('revoke').onclick=()=>confirmAction(t('revoke'),$('familyEmail').value,'revoke',()=>familyAction('revoke','familyEmail'));
 $('logout').onclick=()=>confirmAction(t('confirmExit'),dirty?t('replaceHint'):'','logout',async ()=>{
   try { await request('logout',{body:{}}); signInScreen(); }
   catch(err){notify(issue(err),true)}
@@ -439,7 +490,7 @@ $('file').onchange=async ()=>{
     $('fileInfo').hidden=true;
     const useText=()=>{
       $('script').value=text; $('fileInfo').textContent=t('review'); $('fileInfo').hidden=false;
-      dirty=true; preview(); $('script').focus();
+      dirty=true; preview(); autosave(); $('script').focus();
     };
     if($('script').value.trim()) confirmAction(t('replacing'),t('replaceHint'),'replace',useText);
     else useText();
@@ -485,6 +536,29 @@ function dictionary(){
   return out;
 }
 $('apply').onclick=()=>{ if(dictionary()) showPage('create') };
+function autosave(){
+  if(!loggedIn||sending)return;
+  clearTimeout(autoTimer); $('auto').textContent='';
+  const mark=epoch;
+  autoTimer=setTimeout(()=>{
+    if(mark!==epoch||sending)return;
+    const script=$('script').value, corrections=dictionary();
+    if(!corrections || script.length>100000)return;
+    const note=script.trim()?{title:$('title').value,script,mode,avatar:chosen,voice:$('voice').value,
+      size:$('large').checked?'large':'normal',background:$('background').checked,
+      captions:$('captions').checked,dictionary:corrections}:null;
+    lastSave=lastSave.then(async()=>{
+      if(mark!==epoch)return;
+      const result=await request('workspace',{body:{revision,note}});
+      if(mark!==epoch)return;
+      revision=result.revision;
+      if(script===$('script').value)$('auto').textContent=note?t('saved'):'';
+    }).catch(err=>notify(issue(err),true));
+  },1100);
+}
+for(const node of [$('script'),$('title'),$('voice'),$('large'),$('background'),$('captions')])
+  node.addEventListener('input',autosave);
+for(const node of [$('avatarGrid'),$('apply'),$('mode')])node.addEventListener('click',autosave);
 async function submit(draft){
   if(sending) return;
   const script=$('script').value;
@@ -505,6 +579,8 @@ async function submit(draft){
   stopVoice();
   sending=$('saveDraft').disabled=$('generate').disabled=$('upload').disabled=true;
   try{
+    clearTimeout(autoTimer); await lastSave;
+    if(stamp!==epoch)return;
     await request('jobs',{body:{...data,request_id:activeRequest.id}});
     if(stamp!==epoch) return;
     activeRequest=null;
@@ -514,6 +590,10 @@ async function submit(draft){
     }
     if (fetching) {fetchId++; fetching=false}
     showPage('library'); notify(t(draft?'saveOK':'queued'));
+    if(!draft&&!$('script').value){
+      const cleared=await request('workspace',{body:{revision,note:null}});
+      if(stamp===epoch){revision=cleared.revision;$('auto').textContent=''}
+    }
   } catch(err){notify(issue(err),true)}
   finally { sending=$('saveDraft').disabled=$('generate').disabled=$('upload').disabled=false; }
 }
@@ -615,6 +695,7 @@ function card(job){
     if(complete){
       const link=download(job,'video.mp4',t('download')); link.prepend(icon('download'));
       actions.append(control('preview',()=>watch(job),'primary','play'),link);
+      actions.append(download(job,'narration.wav',t('audio')));
       if(canShare) actions.append(control('share',e=>share(job,e.currentTarget)));
       const subs=make('span',t('subtitles'),'sr-only');
       actions.append(subs);
@@ -626,6 +707,14 @@ function card(job){
       actions.append(control('retry',e=>act(job,'retry',e.currentTarget),'primary','refresh'));
     }
     actions.append(control(job.status==='draft'?'edit':'reuse',()=>reuse(job),job.status==='draft'?'primary':'secondary'));
+    actions.append(control('rename',()=>{
+      const input=make('input');input.maxLength=140;input.value=job.title;input.dir='auto';input.setAttribute('aria-label',t('title'));
+      openDialog(t('rename'),input);
+      $('dialogActions').append(control('rename',async()=>{
+        try{await request('jobs/'+job.id+'/rename',{body:{title:input.value}});$('dialog').close();await updateJobs(true)}
+        catch(err){notify(issue(err),true)}
+      },'primary'));
+    }));
     actions.append(control('delete',e=>{
       const btn=e.currentTarget;
       confirmAction(t('confirmDelete'),shortTitle(job),'delete',()=>act(job,'delete',btn));
@@ -640,7 +729,7 @@ function paintJobs(){
   for(const job of jobs) {
     let row=existing.get(job.id);
     existing.delete(job.id);
-    const key=JSON.stringify([en,job.status,job.done,job.total,job.error,job.duration]);
+    const key=JSON.stringify([en,job.title,job.status,job.done,job.total,job.error,job.duration]);
     if(!row || row.dataset.key!==key){
       const fresh=card(job); fresh.dataset.key=key;
       if(row) row.replaceWith(fresh);

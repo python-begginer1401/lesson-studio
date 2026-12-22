@@ -9,7 +9,7 @@ COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 COPY tiny_voice.py jata_voice.py ./
 RUN python tiny_voice.py --install --smoke-test /tmp/samples && rm -r /tmp/samples
-COPY jobs.py server.py pipeline.py extract.py storage.py azure_voice.py accounts.py ./
+COPY jobs.py server.py pipeline.py extract.py storage.py azure_voice.py accounts.py bridge.py ./
 COPY public ./public
 USER studio
 EXPOSE 8080

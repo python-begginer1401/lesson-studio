@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#f7f8fb">
+  <meta name="theme-color" content="#F8F7F4">
   <meta name="robots" content="noindex,nofollow">
   <title>استوديو الدروس</title>
   <link rel="stylesheet" href="/style.css">
@@ -12,8 +12,8 @@
 <body>
   <template id="logo">
     <svg width="37" height="37" viewBox="0 0 40 40" aria-hidden="true" fill="none">
-      <path d="M2 9q0-3 3-3c6 0 10 2 13 5v24q-5-4.5-13-4.5-3 0-3-3z" fill="#7268da"/>
-      <path d="M38 9q0-3-3-3c-6 0-10 2-13 5v24q5-4.5 13-4.5 3 0 3-3z" fill="#4236b4"/>
+      <path d="M2 9q0-3 3-3c6 0 10 2 13 5v24q-5-4.5-13-4.5-3 0-3-3z" fill="#B49A70"/>
+      <path d="M38 9q0-3-3-3c-6 0-10 2-13 5v24q5-4.5 13-4.5 3 0 3-3z" fill="#23483E"/>
       <path d="m16 14 10 6-10 6z" fill="white" stroke="white" stroke-width="2" stroke-linejoin="round"/>
     </svg>
     <span data-t="brand">استوديو الدروس</span>
@@ -23,10 +23,15 @@
     <form id="signin">
       <div class="brand"></div>
       <h1 data-t="signIn"></h1>
+      <div id="byEmail" hidden>
+        <label for="email" data-t="email"></label>
+        <input id="email" type="email" autocomplete="email" dir="ltr">
+      </div>
       <label for="password" data-t="password"></label>
       <input id="password" type="password" required autocomplete="current-password" maxlength="512">
       <p class="fault" id="loginError" role="alert" hidden></p>
       <button type="submit" class="primary" id="login" data-t="signIn"></button>
+      <button type="button" id="access" class="text" data-t="access" hidden></button>
       <button type="button" id="gateLanguage" class="plain" data-i="globe"><span data-t="language"></span></button>
     </form>
   </section>
@@ -49,6 +54,11 @@
       </header>
       <div id="network" class="notice fault" role="alert" hidden></div>
       <section id="create">
+        <ol class="steps">
+          <li><b>01</b> <span data-t="prepare"></span></li>
+          <li><b>02</b> <span data-t="makeVideo"></span></li>
+          <li><b>03</b> <span data-t="download"></span></li>
+        </ol>
         <div class="workspace">
           <div class="panel editor">
             <label for="title"><span data-t="title"></span> <small data-t="optional"></small></label>
@@ -61,7 +71,7 @@
             <div class="paper">
               <textarea id="script" dir="auto" data-placeholder="paste" autocorrect="off" spellcheck="false"></textarea>
               <div class="metrics">
-                <span id="wordCount"></span>
+                <span id="wordCount"></span><span role="status" id="auto"></span>
                 <span data-i="clock"><span id="estimate"></span></span>
               </div>
             </div>
@@ -116,6 +126,13 @@
       </section>
       <section id="settings" class="page" hidden>
         <div class="panel options">
+          <div id="family" hidden>
+            <label for="familyEmail" data-t="family"></label>
+            <input type="email" autocomplete="off" id="familyEmail" dir="ltr">
+            <button class="text" id="invite" data-t="invite"></button>
+            <button class="plain danger" id="revoke" data-t="revoke"></button>
+            <hr>
+          </div>
           <h2 data-t="subtitleStyle"></h2>
           <label class="toggle"><input id="large" type="checkbox" role="switch"><span data-t="large"></span></label>
           <label class="toggle"><input id="background" type="checkbox" role="switch"><span data-t="background"></span></label>

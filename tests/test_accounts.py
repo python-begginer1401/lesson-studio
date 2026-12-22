@@ -87,3 +87,33 @@ class Family(unittest.TestCase):
         with self.assertRaises(ValueError):
             pipeline.cues_for("مرحبا "*25,[],24000)
         self.assertEqual(pipeline.cues_for("١٢٣ كلمة",[],34222),[(0,34222,"١٢٣ كلمة")])
+
+    def test_private_bridge(self):
+        import uuid
+        import urllib.parse
+        from pathlib import Path
+        token=secrets.token_urlsafe(40)
+        owner,other=str(uuid.uuid4()),str(uuid.uuid4())
+        def rpc(user,action,**options):
+            code,body=self.call("POST","/studio/v1",dict(user=user,action=action,**options),
+                           extra={"HTTP_AUTHORIZATION":"Bearer "+token})
+            return code,json.loads(body)
+        with patch.dict(os.environ,STUDIO_RENDER_TOKEN=token,STUDIO_SERVICE_ONLY="1"):
+            self.assertEqual(self.call("POST","/studio/v1",{})[0],403)
+            self.assertEqual(rpc(owner,"submit",**test_system.script(voice="ar-SA-ZariyahNeural"))[0],400)
+            code,created=rpc(owner,"submit",**test_system.script())
+            self.assertEqual(code,200)
+            jid=created["id"]
+            self.assertEqual(rpc(other,"list")[1]["jobs"],[])
+            self.assertEqual(rpc(other,"cancel",id=jid)[0],404)
+            self.assertEqual(jobs.claim(),jid)
+            root=jobs.ROOT/jid
+            root.mkdir()
+            (root/"video.mp4").write_bytes(b"range-test")
+            jobs.set_state(jid,"completed",1,1)
+            self.assertEqual(rpc(other,"links",id=jid)[0],404)
+            url=urllib.parse.urlsplit(rpc(owner,"links",id=jid)[1]["links"]["video.mp4"])
+            self.assertEqual(self.call("GET",url.path)[0],403)
+            self.assertEqual(self.call("GET",url.path,extra={"QUERY_STRING":url.query,"HTTP_RANGE":"bytes=0-4"}),(206,b"range"))
+            with patch("bridge.time.time",return_value=9999999999):
+                self.assertEqual(self.call("GET",url.path,extra={"QUERY_STRING":url.query})[0],403)

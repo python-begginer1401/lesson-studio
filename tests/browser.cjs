@@ -104,6 +104,11 @@ fs.mkdirSync(dir,{recursive:true});
   assert.equal((await ctx.request.get(url,{headers:{range:'bytes=100-199'}})).status(),206);
   const other=await browser.newContext({baseURL:origin,ignoreHTTPSErrors:true});
   assert.equal((await other.request.get(url)).status(),401);
+  const ok=await other.request.post('/api/login',{headers:{Origin:origin},
+    data:{password:fs.readFileSync(process.env.STUDIO_PASSWORD_PATH,'utf8').trim()}});
+  assert.equal(ok.status(),200);
+  assert.equal((await other.request.get(url)).status(),200);
+  assert.equal((await other.request.get('/api/jobs/'+id+'/narration.wav')).status(),200);
   await other.close();
   console.log('MP4, SRT, private range access passed');
   assert.deepEqual([...external],[]);

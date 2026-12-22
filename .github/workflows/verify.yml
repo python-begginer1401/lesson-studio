@@ -1,7 +1,7 @@
 name: Check server release
 on:
   push:
-    branches: [codex/remote-studio-20261222]
+    branches: [codex/family-cloud-20261222]
   workflow_dispatch:
 permissions:
   contents: read

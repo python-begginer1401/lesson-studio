@@ -24,6 +24,7 @@ from jobs import Fault
 import pipeline
 import storage
 import accounts
+import bridge
 
 BASE=pipeline.BASE
 SPACE=os.getenv("HF_SPACE_HOST") or os.getenv("SPACE_HOST")
@@ -46,10 +47,13 @@ def check_config():
         raise RuntimeError("Configure a single HTTPS origin")
     path=os.environ.get("STUDIO_PASSWORD_FILE","/run/secrets/studio_password")
     secret=os.environ.pop("STUDIO_PASSWORD",None)
-    if SPACE and (not storage.MOUNT or not (secret or accounts.owner())):
+    service_only=os.environ.get("STUDIO_SERVICE_ONLY")=="1"
+    if service_only:
+        bridge.secret()
+    if SPACE and (not storage.MOUNT or not (secret or accounts.owner() or service_only)):
         raise RuntimeError("Private storage and family password must be configured")
-    password=None if accounts.owner() else (secret.encode() if secret else Path(path).read_bytes().rstrip(b"\r\n"))
-    if not accounts.owner() and not 16<=len(password)<=512:
+    password=None if accounts.owner() or service_only else (secret.encode() if secret else Path(path).read_bytes().rstrip(b"\r\n"))
+    if not accounts.owner() and not service_only and not 16<=len(password)<=512:
         raise RuntimeError("A 16 to 512 byte family password is required")
     if jobs.AVATAR_READY:
         os.environ["MOTION_AVATARS"]=str(pipeline.PORTRAITS)
@@ -149,13 +153,19 @@ def route(env,start):
         return [] if method=="HEAD" else [body]
     if env.get("HTTP_HOST")!=urlsplit(ORIGIN).netloc:
         raise Fault("origin",403)
+    if path=="/studio/v1" and method=="POST":
+        return answer(bridge.handle(env))
+    if read and path.startswith("/download/"):
+        return binary(bridge.media(env),env,start,True)
     if not read and env.get("HTTP_ORIGIN")!=ORIGIN:
         raise Fault("origin",403)
-    if read and path in ("/","/index.html","/app.js","/style.css"):
+    if os.getenv("STUDIO_SERVICE_ONLY")!="1" and read and path in ("/","/index.html","/app.js","/style.css"):
         return binary(BASE/"public"/(path[1:] or "index.html"),env,start)
     if read and path=="/health":
         healthy=worker and worker.is_alive()
         return answer({"ok":bool(healthy)},200 if healthy else 503)
+    if os.getenv("STUDIO_SERVICE_ONLY")=="1":
+        raise Fault("missing",404)
     key=logged_in(env)
     user=accounts.current(key)
     if read and path=="/api/session":
