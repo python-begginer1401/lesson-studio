@@ -267,3 +267,11 @@ dialog .frame {border-radius:9px;text-align:center}
  .bar button {min-height:52px}
  .bar .secondary {background:#fff}
 }
+.slides .slideCopy {display:block;text-align:center}
+.person {line-height:1.6;padding-bottom:6px}
+.person>span:last-child {line-height:1.65;min-height:1.75em}
+@media(max-width:460px) {
+ .voice-row .line {display:grid;grid-template-columns:1fr}
+ .voice-row #listen {width:100%;min-height:46px}
+ #script {min-height:178px}
+}

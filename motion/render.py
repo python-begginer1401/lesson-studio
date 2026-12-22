@@ -127,7 +127,6 @@ def face_regions(picture, detector_path):
 
 
 def eye_patches(avatar, picture, region, eyes, profiles):
-    import cv2
     if not profiles:
         return []
     import numpy as np
@@ -139,7 +138,7 @@ def eye_patches(avatar, picture, region, eyes, profiles):
     with np.load(profile, allow_pickle=False) as archive:
         if archive["avatar"].item() != PORTRAITS[avatar]:
             raise ValueError("Motion profile identity mismatch")
-        if archive["version"].item() != 2:
+        if "version" not in archive or archive["version"].item() != 2:
             raise ValueError("Unexpected eye profile revision")
         levels = archive["levels"]
     if levels.shape != (4, 156, 256, 3) or levels.dtype != np.uint8:
@@ -161,12 +160,21 @@ def eye_patches(avatar, picture, region, eyes, profiles):
     return blends
 
 
+def provider(device, available):
+    if device == "cpu":
+        return "CPUExecutionProvider"
+    if device != "cuda" or "CUDAExecutionProvider" not in available:
+        raise RuntimeError("CUDA requested but ONNX Runtime GPU support is missing")
+    return "CUDAExecutionProvider"
+
+
 def predictions(models, face, samples, rate, count, device, batch):
     import numpy as np
     import cv2
     import torch
     from diffusers import AutoencoderKL
     import onnxruntime as ort
+    execution = provider(device, ort.get_available_providers())
     with torch.inference_mode():
         prompts = list(conditioning(models / "whisper", samples, rate, count, device))
         vae = AutoencoderKL.from_pretrained(str(models / "sd-vae"), local_files_only=True,
@@ -183,7 +191,9 @@ def predictions(models, face, samples, rate, count, device, batch):
         opts.intra_op_num_threads = 3
         opts.inter_op_num_threads = 1
         session = ort.InferenceSession(str(models / "musetalkV15/unet_int8.onnx"), sess_options=opts,
-                                       providers=["CPUExecutionProvider"])
+                                       providers=[execution])
+        if session.get_providers()[0] != execution:
+            raise RuntimeError("Requested inference provider did not initialize")
         for i in range(0, count, batch):
             audio = np.stack(prompts[i:i + batch])
             values = {"sample": np.repeat(latent, len(audio), axis=0), "audio": audio}
@@ -195,7 +205,8 @@ def predictions(models, face, samples, rate, count, device, batch):
             for frame in pixels:
                 yield cv2.resize(((frame[..., ::-1] + 1) * 127.5).clip(0, 255),
                                  (face.shape[1], face.shape[0]), interpolation=cv2.INTER_AREA)
-            print(json.dumps({"frames": i + len(audio), "total": count}), flush=True)
+            if (i + len(audio)) % FPS < batch or i + len(audio) == count:
+                print(json.dumps({"frames": i + len(audio), "total": count}), flush=True)
 
 
 def render(args):
@@ -275,7 +286,7 @@ if __name__ == "__main__":
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--offset-frames", type=int, default=0)
     parser.add_argument("--seed", default="lesson-studio")
-    parser.add_argument("--device", choices=("cpu", "cuda", "mps"), default="cpu")
+    parser.add_argument("--device", choices=("cpu", "cuda"), default="cpu")
     parser.add_argument("--batch", type=int, choices=(1, 2, 4), default=2)
     parser.add_argument("--allow-lips-only", action="store_true")
     render(parser.parse_args())

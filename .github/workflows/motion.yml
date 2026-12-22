@@ -19,3 +19,14 @@ jobs:
       - name: Render a short Arabic greeting without network access
         run: |
           docker run --rm -i --network none -e ENABLE_AVATARS=1 -e STUDIO_DATA=/tmp/smoke studio-motion:test python - < tests/motion_smoke.py
+      - name: Check authenticated avatar submission, closure and export
+        env:
+          TEST_MOTION: "1"
+        run: bash tests/smoke.sh
+      - name: Retain synthetic motion test evidence
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: motion-acceptance
+          path: evidence/
+          retention-days: 7

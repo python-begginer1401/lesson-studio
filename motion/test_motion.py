@@ -5,7 +5,7 @@ import unittest
 import wave
 
 from install_models import store
-from render import read_audio, schedule, verified
+from render import provider, read_audio, schedule, verified, eye_patches
 
 
 class UnitTests(unittest.TestCase):
@@ -16,6 +16,19 @@ class UnitTests(unittest.TestCase):
             self.assertEqual(all_frames[at:at + 42], schedule(at, 42, "lesson-A"))
         self.assertTrue(any(all_frames))
         self.assertLessEqual(max(all_frames), 12)
+
+    def test_explicit_provider(self):
+        self.assertEqual(provider("cpu", ["CPUExecutionProvider"]), "CPUExecutionProvider")
+        self.assertEqual(provider("cuda", ["CUDAExecutionProvider"]), "CUDAExecutionProvider")
+        with self.assertRaises(RuntimeError):
+            provider("cuda", ["CPUExecutionProvider"])
+
+    def test_reject_wrong_presenter(self):
+        import numpy as np
+        with tempfile.TemporaryDirectory() as tmp:
+            np.savez(Path(tmp) / "zainab.npz", avatar="wrong-portrait")
+            with self.assertRaisesRegex(ValueError, "identity mismatch"):
+                eye_patches("zainab", None, None, None, tmp)
 
     def test_bad_times(self):
         for pos, count, seed in [(-1, 0, "test"), (0, -1, "test"), (0, 1, "")]:

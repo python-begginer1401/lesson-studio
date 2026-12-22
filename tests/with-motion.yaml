@@ -1,0 +1,5 @@
+services:
+  studio:
+    image: studio-motion:test
+    environment:
+      ENABLE_AVATARS: "1"

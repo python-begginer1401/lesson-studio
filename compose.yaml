@@ -16,7 +16,7 @@ services:
     volumes:
       - library:/data
     healthcheck:
-      test: ["CMD","python","-c","import os,urllib.request as u; u.urlopen(u.Request('http://localhost:8080/health',headers={'Host':os.environ['STUDIO_ORIGIN'][8:]}),timeout=8)"]
+      test: ["CMD","python","-c","import os,urllib.request as u; u.urlopen(u.Request('http://studio:8080/health',headers={'Host':os.environ['STUDIO_ORIGIN'][8:]}),timeout=8)"]
       interval: 45s
       timeout: 12s
       retries: 3
