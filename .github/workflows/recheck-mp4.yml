@@ -1,0 +1,33 @@
+name: Verify retained regression clips
+on:
+  push:
+    branches: [codex/family-cloud-20261222]
+    paths: [.github/workflows/recheck-mp4.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v5
+        with:
+          pattern: chunk-*
+          run-id: 51137609482
+          github-token: ${{ github.token }}
+          path: clips
+          merge-multiple: true
+      - name: Check retained segments without recomputing neural outputs
+        run: |
+          docker build --target standard -t studio:check .
+          chmod -R a+rwX clips
+          docker run --rm --network none -i -w /clips -v "$PWD/clips:/clips" studio:check python - < tests/assemble_trial.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Zainab
+          retention-days: 5
+          path: clips/Zainab.*

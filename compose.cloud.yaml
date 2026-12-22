@@ -1,0 +1,49 @@
+# Private HTTPS worker for the TanStack server. No password or mail routes here.
+services:
+  studio:
+    build:
+      context: .
+      target: standard
+    restart: unless-stopped
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp:size=512m,mode=1777
+    cpus: 2.0
+    mem_limit: 5g
+    environment:
+      STUDIO_ORIGIN: https://${STUDIO_HOST:?set the render host}
+      STUDIO_SERVICE_ONLY: "1"
+      STUDIO_RENDER_TOKEN_FILE: /run/secrets/bridge_token
+      STUDIO_LIMIT_GB: ${STUDIO_LIMIT_GB:-8}
+    secrets:
+      - bridge_token
+    volumes:
+      - library:/data
+    healthcheck:
+      test: ["CMD","python","-c","import os,urllib.request as u; u.urlopen(u.Request('http://studio:8080/health',headers={'Host':os.environ['STUDIO_ORIGIN'][8:]}),timeout=8)"]
+      interval: 45s
+      timeout: 12s
+      retries: 3
+  edge:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      STUDIO_HOST: ${STUDIO_HOST}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - https:/data
+      - config:/config
+    depends_on:
+      studio:
+        condition: service_healthy
+secrets:
+  bridge_token:
+    file: ${STUDIO_RENDER_TOKEN_PATH:?use a private server secret file}
+volumes:
+  library:
+  https:
+  config:

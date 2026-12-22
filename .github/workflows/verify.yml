@@ -35,6 +35,8 @@ jobs:
           python -m unittest discover -s motion -v
       - name: Test isolated HTTPS deployment, browser closure and download
         run: bash tests/smoke.sh
+      - name: Check service-only Docker build, worker and private downloads
+        run: bash tests/service.sh
       - name: Save synthetic UI and media test evidence
         if: always()
         uses: actions/upload-artifact@v4
