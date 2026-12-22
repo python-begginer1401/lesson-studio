@@ -1,0 +1,44 @@
+services:
+  studio:
+    build:
+      context: .
+      target: standard
+    restart: unless-stopped
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp:size=512m,mode=1777
+    environment:
+      STUDIO_ORIGIN: https://${STUDIO_HOST:?set a DNS hostname}
+      STUDIO_LIMIT_GB: ${STUDIO_LIMIT_GB:-16}
+    secrets:
+      - studio_password
+    volumes:
+      - library:/data
+    healthcheck:
+      test: ["CMD","python","-c","import os,urllib.request as u; u.urlopen(u.Request('http://localhost:8080/health',headers={'Host':os.environ['STUDIO_ORIGIN'][8:]}),timeout=8)"]
+      interval: 45s
+      timeout: 12s
+      retries: 3
+  edge:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      STUDIO_HOST: ${STUDIO_HOST}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - https:/data
+      - config:/config
+    depends_on:
+      studio:
+        condition: service_healthy
+secrets:
+  studio_password:
+    file: ${STUDIO_PASSWORD_PATH:?provide a secret file outside the project}
+volumes:
+  library:
+  https:
+  config:

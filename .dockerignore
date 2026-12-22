@@ -1,0 +1,8 @@
+**
+!*.py
+!requirements.txt
+!public
+!public/**
+!motion
+!motion/*.py
+!motion/*.lock

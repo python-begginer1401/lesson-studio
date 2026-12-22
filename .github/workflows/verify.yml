@@ -30,3 +30,12 @@ jobs:
         run: |
           pip install numpy==1.26.4 onnxruntime==1.20.1
           python tiny_voice.py --install --smoke-test /tmp/samples
+      - name: Test isolated HTTPS deployment, browser closure and download
+        run: bash tests/smoke.sh
+      - name: Save synthetic UI and media test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: acceptance
+          path: evidence/
+          retention-days: 7

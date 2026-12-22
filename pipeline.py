@@ -21,7 +21,7 @@ AVATARS = {p.stem for p in PORTRAITS.glob("*.jpg")}
 FFMPEG = os.environ.get("FFMPEG", "ffmpeg")
 RATE, FPS, STEP = 24000, 25, 960
 FONT = os.environ.get("LESSON_FONT", "Noto Sans Arabic")
-REV = "pcm24-v1"
+REV = "pcm24-v2"
 VOICES = ["jata"]
 if os.getenv("TINY_MODEL_DIR"):
     VOICES.extend(["nf2", "sf1"])
@@ -167,7 +167,9 @@ def subtitles(cues, root):
 
 
 def esc(text):
-    return text.replace("\\","\\\u200b").replace("{","\\{").replace("}","\\}").replace("\n",r"\N")
+    if re.search("[ء-ي]",text):
+        text = "\n".join("\u202b"+s+"\u200f\u202c" for s in text.split("\n"))
+    return text.replace("\\\\","\\\u200b").replace("{","\\{").replace("}","\\}").replace("\n",r"\N")
 
 
 def compose(cues, spec, samples):
@@ -219,11 +221,11 @@ def movie(root, idx, spec, path, start, frames, raw, cues):
         return
     put(root/"layout.ass",compose(cues,spec,frames*STEP).encode())
     if slide:
-        args = ["-loop","1","-framerate","25","-i",str(PORTRAITS/(spec["avatar"]+".jpg"))]
+        args = ["-framerate","25","-i",str(PORTRAITS/(spec["avatar"]+".jpg"))]
         filters = ("scale=-2:618,crop=400:618,pad=1280:720:48:50:color=0x14243b,"
                    "drawbox=x=48:y=50:w=400:h=618:c=0xeecf94@0.72:t=2,"
                    "drawbox=x=797:y=216:w=130:h=2:c=0xeecf94@0.7:t=fill,"
-                   "drawbox=x=520:y=644:w=684:h=2:c=0xeecf94@0.4:t=fill,")
+                   "drawbox=x=520:y=644:w=684:h=2:c=0xeecf94@0.4:t=fill,loop=loop=-1:size=1:start=0,setpts=N/(25*TB),")
     else:
         wav(root/"input.wav",raw)
         env = {**os.environ, "MOTION_AVATARS":str(PORTRAITS)}
@@ -294,7 +296,7 @@ def render(root,spec,progress):
             progress("animation",idx,len(cuts)-1)
             start_n, end_n = start*STEP,end*STEP
             local = [(max(0,a-start_n),min(end_n,b)-start_n,text) for a,b,text in points
-                     if a+STEP//2>=start_n and a+STEP//2<end_n]
+                     if (a+STEP//2)//STEP>=start and (a+STEP//2)//STEP<end]
             path=root/f"v{idx:06}.mp4"
             audio=src.readframes(end_n-start_n).ljust(2*(end_n-start_n),b'\x00')
             movie(root,idx,spec,path,start,end-start,audio,local)

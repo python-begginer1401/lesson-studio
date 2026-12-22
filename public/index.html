@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f7f8fb">
+  <meta name="robots" content="noindex,nofollow">
+  <title>استوديو الدروس</title>
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/app.js"></script>
+</head>
+<body>
+  <template id="logo">
+    <svg width="37" height="37" viewBox="0 0 40 40" aria-hidden="true" fill="none">
+      <path d="M2 9q0-3 3-3c6 0 10 2 13 5v24q-5-4.5-13-4.5-3 0-3-3z" fill="#7268da"/>
+      <path d="M38 9q0-3-3-3c-6 0-10 2-13 5v24q5-4.5 13-4.5 3 0 3-3z" fill="#4236b4"/>
+      <path d="m16 14 10 6-10 6z" fill="white" stroke="white" stroke-width="2" stroke-linejoin="round"/>
+    </svg>
+    <span data-t="brand">استوديو الدروس</span>
+  </template>
+  <div id="opening" role="status" data-t="loading">جارٍ التحميل…</div>
+  <section id="gate" hidden>
+    <form id="signin">
+      <div class="brand"></div>
+      <h1 data-t="signIn"></h1>
+      <label for="password" data-t="password"></label>
+      <input id="password" type="password" required autocomplete="current-password" maxlength="512">
+      <p class="fault" id="loginError" role="alert" hidden></p>
+      <button type="submit" class="primary" id="login" data-t="signIn"></button>
+      <button type="button" id="gateLanguage" class="plain" data-i="globe"><span data-t="language"></span></button>
+    </form>
+  </section>
+  <div id="app" hidden>
+    <aside>
+      <div class="brand"></div>
+      <nav>
+        <button id="nav-create" data-page="create" data-i="add"><span data-t="create"></span></button>
+        <button id="nav-library" data-page="library" data-i="library"><span data-t="library"></span></button>
+        <button id="nav-presenters" data-page="presenters" data-i="people"><span data-t="presenters"></span></button>
+        <button id="nav-settings" data-page="settings" data-i="settings"><span data-t="settings"></span></button>
+      </nav>
+      <div class="privacy" data-i="lock"><span data-t="privacy"></span></div>
+    </aside>
+    <main>
+      <header>
+        <div class="brand"></div>
+        <h1 id="heading" tabindex="-1"></h1>
+        <button type="button" id="language" class="plain" data-i="globe"><span data-t="language"></span></button>
+      </header>
+      <div id="network" class="notice fault" role="alert" hidden></div>
+      <section id="create">
+        <div class="workspace">
+          <div class="panel editor">
+            <label for="title"><span data-t="title"></span> <small data-t="optional"></small></label>
+            <input id="title" type="text" maxlength="140" dir="auto" data-placeholder="titleHint" autocomplete="off">
+            <div class="line">
+              <label for="script" data-t="script"></label>
+              <button id="upload" class="text" data-i="upload" aria-describedby="formats"><span data-t="upload"></span></button>
+              <input id="file" type="file" accept=".txt,.pdf,.docx" hidden>
+            </div>
+            <div class="paper">
+              <textarea id="script" dir="auto" data-placeholder="paste" autocorrect="off" spellcheck="false"></textarea>
+              <div class="metrics">
+                <span id="wordCount"></span>
+                <span data-i="clock"><span id="estimate"></span></span>
+              </div>
+            </div>
+            <p id="formats" class="sr-only">TXT, DOCX, PDF</p>
+            <div id="fileInfo" role="status" hidden></div>
+            <div class="voice-row">
+              <label for="voice" data-t="voice"></label>
+              <div class="line">
+                <div class="selectbox" data-i="wave"><select id="voice"></select></div>
+                <button id="listen" class="secondary" data-i="play"><span data-t="listen"></span></button>
+              </div>
+            </div>
+          </div>
+          <div class="panel visual">
+            <div class="line preview-header">
+              <h2 data-t="preview"></h2>
+              <div id="mode" role="group">
+                <button id="mode-avatar" data-mode="avatar" data-t="talking"></button>
+                <button id="mode-slides" data-mode="slides" data-t="slides"></button>
+              </div>
+              <span id="slidesOnly" data-i="slides" hidden><span data-t="slideLabel"></span></span>
+            </div>
+            <button class="frame" id="preview" aria-haspopup="dialog" type="button">
+              <img id="portrait" alt="" width="1672" height="941">
+              <span class="slideCopy"><span class="slideTitle" id="slideTitle" dir="auto"></span><span class="slideText" id="slideText" dir="auto"></span></span>
+              <span class="sampleCaption" id="captionText" dir="auto"></span>
+              <span class="enlarge" data-i="expand"></span>
+            </button>
+            <h2 id="choose" data-t="choose"></h2>
+            <div id="avatarGrid" role="group" aria-labelledby="choose"></div>
+          </div>
+        </div>
+        <footer>
+          <div class="bar">
+            <span id="synced" class="muted" data-i="slides" hidden><span data-t="synced"></span></span>
+            <label class="toggle"><input id="captions" type="checkbox" role="switch" checked><span data-t="captions"></span></label>
+            <button id="saveDraft" class="secondary" data-i="save"><span data-t="saveDraft"></span></button>
+            <button id="generate" class="primary" data-i="video"><span data-t="generate"></span></button>
+          </div>
+        </footer>
+      </section>
+      <section id="library" class="page" hidden>
+        <div class="line">
+          <p id="historyHint" class="muted" role="status"></p>
+          <button class="secondary" id="refresh" data-i="refresh"><span data-t="refresh"></span></button>
+        </div>
+        <div id="jobList"></div>
+      </section>
+      <section id="presenters" class="page" hidden>
+        <p data-t="galleryHint" class="muted"></p>
+        <div id="gallery"></div>
+      </section>
+      <section id="settings" class="page" hidden>
+        <div class="panel options">
+          <h2 data-t="subtitleStyle"></h2>
+          <label class="toggle"><input id="large" type="checkbox" role="switch"><span data-t="large"></span></label>
+          <label class="toggle"><input id="background" type="checkbox" role="switch"><span data-t="background"></span></label>
+          <hr>
+          <h2 data-t="dictionary"></h2>
+          <p class="muted" data-t="dictHint"></p>
+          <div id="corrections"></div>
+          <button class="text" id="addWord" data-i="add"><span data-t="addWord"></span></button>
+          <hr>
+          <div class="line">
+            <button class="primary" id="apply" data-i="check"><span data-t="apply"></span></button>
+            <button class="plain" id="logout" data-i="exit"><span data-t="logout"></span></button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+  <dialog id="dialog" aria-labelledby="dialogTitle">
+    <div class="line"><h2 id="dialogTitle"></h2><button class="plain" id="close" data-i="close"></button></div>
+    <div id="dialogContent"></div>
+    <div id="dialogActions"></div>
+  </dialog>
+  <div id="toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>

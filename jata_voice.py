@@ -37,6 +37,9 @@ HUNDREDS = "صفر مئة مئتان ثلاثمئة أربعمئة خمسمئة 
 # Fixed readings of common words and phrases. These add vowels ONLY, never
 # letters, and apply to unmarked text. Longest phrase wins at word boundaries.
 READINGS = (
+    "بِسْمِ اللّٰهِ الرَّحْمَٰنِ الرَّحِيمِ", "جَلَّ جَلَالُهُ",
+    "صَلَّى اللّٰهُ عَلَيْهِ وَسَلَّمَ", "صَلَّى اللّٰهُ عَلَيْهِ وَآلِهِ وَسَلَّمَ",
+    "صَلَّى اللّٰهُ عَلَيْهِ وَآلِهِ", "رَضِيَ اللّٰهُ عَنْهُ", "رَضِيَ اللّٰهُ عَنْهَا",
     "السَّلَامُ عَلَيْكُمْ", "وَرَحْمَةُ اللّٰهِ وَبَرَكَاتُهُ", "وَبَرَكَاتُهُ",
     "بِكُمْ", "فِي دَرْسِنَا", "خِتَامِ دَرْسِنَا", "لِهَذَا", "نَبْدَأُ حَدِيثَنَا", "بِالصَّلَاةِ",
     "اللّٰهُمَّ صَلِّ", "صَلِّ عَلَى", "عَلَى مُحَمَّدٍ وَآلِ مُحَمَّدٍ", "وَآلِ مُحَمَّدٍ",
@@ -81,7 +84,11 @@ def _digits(match):
 
 def speech_copy(source):
     """Normalize an internal copy. Reject unsupported writing instead of omitting it."""
+    # The honorific ligatures stand for fixed phrases. Never infer a
+    # salutation from standalone letters such as ص or ع.
     text = unicodedata.normalize("NFC", source)
+    text = re.sub("[ﷺﷻﷲﷴ]", lambda m: " " + unicodedata.normalize("NFKC", m[0]) + " ", text)
+    text = text.replace("﷽", " بسم الله الرحمن الرحيم ")
     text = text.translate(str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹،؛؟", "01234567890123456789,;?"))
     text = re.sub(r"[ـ\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]", "", text)
     text = re.sub(r"(?<=\d)[٫.](?=\d)", " فاصلة ", text)
@@ -89,7 +96,9 @@ def speech_copy(source):
     text = re.sub(r"(?<=\d)\s*[%٪]", " في المئة ", text)
     text = re.sub(r"(?<=\d)\s*\+\s*(?=\d)", " زائد ", text)
     # Read numeric dates in the supplied order without guessing the calendar.
-    text = re.sub(r"(?<=\d)[/-](?=\d)", " على ", text)
+    text = re.sub(r"(?<![0-9])([0-9]{1,4})-([0-9]{1,2})-([0-9]{1,4})(?![0-9])", r"\1 على \2 على \3", text)
+    text = re.sub(r"(?<=\d)/(?=\d)", " على ", text)
+    text = re.sub(r"(?<=\d)-(?=\d)", " إلى ", text)
     text = re.sub(r"(?<!\S)[−-](?=\d)", " سالب ", text)
     text = re.sub(r"[0-9]+", _digits, text)
     text = re.sub(r"[ \t\r]+", " ", text.strip())
@@ -186,7 +195,10 @@ class JataVoice:
             if len(phones.ids) <= min(300, self.tts["max_tokens"]):
                 yield vocal, phones
                 return
-        cuts = [m.start() for m in re.finditer(r"\s+", text) if WORD.search(text[:m.start()]) and WORD.search(text[m.end():])]
+        positions = [m.start() for m in WORD.finditer(text)]
+        if len(positions) < 2:
+            raise ValueError("One word exceeds the speech model limit")
+        cuts = [m.start() for m in re.finditer(r"\s+", text) if positions[0] < m.start() < positions[-1]]
         if not cuts:
             raise ValueError("One word exceeds the speech model limit")
         pivot = min(cuts, key=lambda i: abs(i - len(text)/2) - (len(text)/5 if text[i-1] in ",;:" else 0))
