@@ -24,7 +24,8 @@ jobs:
         run: |
           mkdir -p dist
           cp index.html dist/index.html
-          grep -Fq 'content="0; url=https://lesson-studio-family.lovable.app/"' dist/index.html
+          grep -Fq 'id="lesson"' dist/index.html
+          ! grep -qi 'http-equiv="refresh"' dist/index.html
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v5
         with:
