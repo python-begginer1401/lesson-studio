@@ -45,18 +45,30 @@ $('file').onchange=async e=>{
  if(!copy.value||confirm('استبدال النص الحالي؟')){copy.value=v;show();note('راجعي النص قبل إنشاء الفيديو.')}
  }catch{note('تعذّر فتح الملف. الصقي النص في مساحة الدرس.')}
 }
+const familyKey=location.hash.match(/^#family=([a-f0-9]{32})$/)?.[1]
+if(familyKey){
+ const menu=$('styleMode')
+ menu.add(new Option('المعلّمة بالفيديو','film'),0)
+ menu.value='film'
+ document.querySelector('h1').textContent='درس جديد مع المعلّمة'
+}
 function presentation(){
+ const film=$('styleMode').value==='film'
+ document.querySelector('aside img').hidden=film
+ document.querySelector('aside img').style.display=film?'none':''
+ document.querySelector('aside small').textContent=film?'تتحرك المعلّمة كما في الفيديو الأصلي وتتكرر حركاتها أثناء الدرس. يمكنكِ إغلاق الصفحة بعد إرسال النص.':'يُجمع الدرس في فيديو واحد، ويمكنكِ إغلاق الصفحة بعد إرساله.'
+
  const studio=$('styleMode').value==='studio'
- $('title').maxLength=studio?137:140
- $('voice').disabled=studio
- if(studio)$('voice').value='jata'
+ $('title').maxLength=film?106:studio?137:140
+ $('voice').disabled=studio||film
+ if(studio||film)$('voice').value='jata'
 }
 $('styleMode').onchange=presentation
 presentation()
 $('lesson').onsubmit=async e=>{
  e.preventDefault()
  const studio=$('styleMode').value==='studio'
- const fields={title:(studio?'🎙 ':'')+($('title').value.trim()||'درس اليوم'),script:copy.value.trim(),voice:$('voice').value}
+ const fields={title:($('styleMode').value==='film'?'🎬'+familyKey:studio?'🎙 ':'')+($('title').value.trim()||'درس اليوم'),script:copy.value.trim(),voice:$('voice').value}
  if(fields.title.length>140)return note('اختصري العنوان قليلًا.')
  if(!fields.script)return note('أضيفي نص الدرس أولًا.')
  if(prev!==JSON.stringify(fields)){request=crypto.randomUUID();prev=JSON.stringify(fields)}
@@ -65,7 +77,7 @@ $('lesson').onsubmit=async e=>{
  catch(err){note(err.message==='script'?'راجعي النص العربي واحذفي الكلمات الأجنبية والرموز غير المعتادة.':err.message==='busy'?'الخدمة مشغولة، حاولي بعد قليل.':'تعذّر الاتصال. احتفظي بالنص وأعيدي المحاولة.')}
  finally{$('go').disabled=false}
 }
-const phase={waiting:'في الانتظار',narration:'تسجيل الصوت',captions:'توقيت النص',animation:'تحريك زينب',finalizing:'تجميع الفيديو',failed:'تعذّر إنشاء الفيديو',cancelled:'أُلغي'}
+const phase={waiting:'في الانتظار',narration:'تسجيل الصوت',captions:'توقيت النص',animation:'إعداد حركة المعلّمة',finalizing:'تجميع الفيديو',failed:'تعذّر إنشاء الفيديو',cancelled:'أُلغي'}
 async function refresh(){
  if(!device||working)return
  working=true
