@@ -13,6 +13,10 @@ fieldset{border:0;padding:0;margin:0 0 1rem;min-width:0}legend{font-weight:700;m
 <button id="go">إنشاء فيديو الدرس</button><small>يظهر النص أسفل الشاشة في وضع ملء الشاشة، ويمكنكِ إغلاق الصفحة بعد إرسال الدرس.</small></aside></form>
 <p role="status" id="msg"></p>
 <h2 id="videos">فيديوهاتي</h2><p>عودي من هذا المتصفح نفسه لتحميل الفيديو بعد اكتماله.</p><div id="jobs" aria-live="polite">جارٍ الاتصال…</div>
+<footer style="margin-top:2.5rem;border-top:1px solid #dcd6c4;padding-top:1rem;font-size:1rem">
+<details><summary style="cursor:pointer">مصدر حركة المعلّمة وشروط استخدامها</summary>
+<p>حركة المعلّمة مخصّصة للاستخدام غير التجاري، مثل الدروس العائلية. عدّلنا توقيت الحركة ووضعيات اليدين والجسم لتناسب المعلّمات الستّ. عند مشاركة الفيديو، احتفظي ببيانات المصدر المرفقة به.</p>
+<p dir="ltr" lang="en">Motion adapted from Lee et al., Talking With Hands 16.2M (ICCV 2019), via Yoon et al., The GENEA Challenge 2022 (ICMI 2022). <a href="https://doi.org/10.5281/zenodo.6998231">Dataset by Pieter Wolfert</a> · <a href="https://creativecommons.org/licenses/by-nc/4.0/">CC BY-NC 4.0</a></p></details></footer>
 <script>
 const $=s=>document.getElementById(s),note=s=>$('msg').textContent=s,copy=$('copy')
 let device,working=false,request,prev
